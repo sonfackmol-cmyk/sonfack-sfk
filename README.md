@@ -2,7 +2,7 @@
 
 Bot de scalping meme coins, Binance Spot **DEMO** uniquement.
 
-Voir [GUIDE.md](GUIDE.md) pour le guide simple en français.
+Voir [GUIDE.md](GUIDE.md) pour le guide simple en français, l'iPhone, Windows et l'hébergement gratuit Oracle Always Free.
 
 ## Démarrage rapide
 
@@ -19,4 +19,12 @@ Le serveur écoute `0.0.0.0:$PORT` (défaut 10000).
 
 ```bash
 PYTHONPATH=src python3 -m pytest -q
+```
+
+## Hébergement
+
+Le trading ne doit pas tourner sur une offre gratuite qui s'endort. Installation Oracle Always Free :
+
+```bash
+sudo bash deploy/oracle/install.sh
 ```

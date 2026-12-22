@@ -13,11 +13,12 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Form, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from sonfack_sfk.config import assert_demo_only, dashboard_password
 from sonfack_sfk.engine import Engine
+from sonfack_sfk.push import public_key, save_subscription
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("sonfack")
@@ -81,7 +82,38 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 @app.get("/healthz")
 async def healthz():
-    return {"ok": True, "mode": "DEMO", "name": "SONFACK SFK"}
+    if engine is None:
+        return JSONResponse({"ok": False, "mode": "DEMO", "name": "SONFACK SFK"}, status_code=503)
+    body = engine.health()
+    return JSONResponse(body, status_code=200 if body["ok"] else 503)
+
+
+@app.get("/manifest.webmanifest")
+async def manifest():
+    return FileResponse(STATIC_DIR / "manifest.webmanifest", media_type="application/manifest+json")
+
+
+@app.get("/sw.js")
+async def service_worker():
+    return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript", headers={"Service-Worker-Allowed": "/"})
+
+
+@app.get("/api/push/key")
+async def push_key(request: Request):
+    if not _authed(request):
+        return JSONResponse({"error": "auth"}, status_code=401)
+    assert engine is not None
+    return {"publicKey": public_key(engine.journal)}
+
+
+@app.post("/api/push/subscribe")
+async def push_subscribe(request: Request):
+    if not _authed(request):
+        return JSONResponse({"error": "auth"}, status_code=401)
+    assert engine is not None
+    payload = await request.json()
+    save_subscription(engine.journal, payload)
+    return {"ok": True}
 
 
 @app.get("/login", response_class=HTMLResponse)

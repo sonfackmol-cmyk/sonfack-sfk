@@ -6,3 +6,6 @@ httpx==0.28.1
 python-multipart==0.0.20
 pytest==8.3.4
 pytest-asyncio==0.25.0
+pywebpush==2.0.3
+py-vapid==1.9.2
+cryptography==44.0.0

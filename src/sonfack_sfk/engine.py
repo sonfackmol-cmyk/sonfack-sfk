@@ -31,6 +31,7 @@ from sonfack_sfk.config import (
 from sonfack_sfk.journal import Journal
 from sonfack_sfk.models import BookTop, Candle, MarketSnapshot, Position, Signal
 from sonfack_sfk.pairs import load_meme_list, needs_daily_check, verify_against_exchange
+from sonfack_sfk.push import broadcast
 from sonfack_sfk.telegram import TelegramAlerter
 
 log = logging.getLogger("sonfack.engine")
@@ -58,6 +59,8 @@ class Engine:
         self.ws_api = DemoWsApi()
         self.journal = Journal()
         self.telegram = TelegramAlerter()
+        self.telegram.on_alert = self._push_alert
+        self.last_heartbeat_ms = 0
         self.streams = DemoStreams(self._on_market)
         self.userstream = DemoUserStream(self.rest, self._on_user)
         self.symbols: list[str] = []
@@ -145,7 +148,32 @@ class Engine:
             "day_key": self.day_key,
             "events": list(self.events)[:40],
             "symbols": self.symbols,
+            "started": self.started,
         }
+
+    def health(self) -> dict[str, Any]:
+        now = _now_ms()
+        newest = self.btc.last_event_ms
+        for snap in self.markets.values():
+            if snap.last_event_ms > newest:
+                newest = snap.last_event_ms
+        age_s = (now - newest) / 1000.0 if newest else None
+        streams_ok = self.streams.connected or (not self.demo_ok and bool(self.scan_rows))
+        fresh = age_s is not None and age_s <= 30
+        ok = bool(self.started and streams_ok and fresh)
+        return {
+            "ok": ok,
+            "mode": "DEMO",
+            "name": "SONFACK SFK",
+            "started": self.started,
+            "demo_ok": self.demo_ok,
+            "streams_connected": streams_ok,
+            "data_age_s": None if age_s is None else round(age_s, 2),
+            "keys_present": self.keys_present,
+        }
+
+    def _push_alert(self, text: str) -> None:
+        broadcast(self.journal, "SONFACK SFK", text)
 
     async def start(self) -> None:
         if self.started:
@@ -844,9 +872,32 @@ class Engine:
                 data = load_meme_list()
                 if needs_daily_check(data, today):
                     await self._refresh_universe()
+                await self._heartbeat()
             except Exception as exc:  # noqa: BLE001
                 log.warning("housekeeping: %s", exc)
             await asyncio.sleep(1.0)
+
+    async def _heartbeat(self) -> None:
+        url = __import__("os").environ.get("HEALTHCHECKS_URL", "").strip()
+        if not url:
+            return
+        now = _now_ms()
+        if now - self.last_heartbeat_ms < 60_000:
+            return
+        self.last_heartbeat_ms = now
+        health = self.health()
+        if not health["ok"]:
+            return
+        try:
+            import aiohttp
+
+            timeout = aiohttp.ClientTimeout(total=8)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(url) as resp:
+                    if resp.status >= 300:
+                        log.warning("healthchecks HTTP %s", resp.status)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("healthchecks indisponible: %s", exc)
 
     def _reset_day_if_needed(self) -> None:
         key = kuwait_day_key()

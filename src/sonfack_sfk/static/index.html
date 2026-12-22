@@ -3,9 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SFK" />
   <title>SONFACK SFK</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/static/icons/icon-180.png" />
   <link rel="stylesheet" href="/static/app.css" />
-  <link rel="icon" href="data:," />
+  <link rel="icon" href="/static/icons/icon-192.png" />
 </head>
 <body>
   <header class="top">
@@ -21,6 +27,7 @@
       <div class="pill" id="latPill">Latence —</div>
       <button id="stopBtn" class="stop">STOP</button>
       <button id="resumeBtn" class="ghost" hidden>Reprendre</button>
+      <button id="pushBtn" class="ghost" type="button">Alertes iPhone</button>
       <a class="ghost" href="/logout">Sortir</a>
     </div>
   </header>

@@ -15,4 +15,8 @@ data/runtime/
 .DS_Store
 node_modules/
 dist/
+desktop/node_modules/
+desktop/dist/
+deploy/oracle/.env
+deploy/oracle/data/
 backtest_output/

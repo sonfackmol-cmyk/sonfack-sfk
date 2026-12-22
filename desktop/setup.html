@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>SONFACK SFK</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #05070d; color: #e8eefc; font-family: "Segoe UI", sans-serif; }
+    main { width: min(92vw, 460px); background: #0b1220; border: 1px solid rgba(120,170,255,.2); border-radius: 20px; padding: 28px; }
+    h1 { letter-spacing: .16em; margin: 0 0 8px; }
+    p { color: #8ea0c0; }
+    input { width: 100%; box-sizing: border-box; margin: 12px 0; padding: 12px; border-radius: 12px; border: 1px solid rgba(120,170,255,.2); background: #08101c; color: white; }
+    button { width: 100%; padding: 12px; border: 0; border-radius: 12px; background: #e8c872; color: #1a1408; font-weight: 700; cursor: pointer; }
+    .err { color: #ff5d73; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SONFACK SFK</h1>
+    <p>Collez l'adresse HTTPS du tableau de bord. Le mot de passe sera demandé ensuite.</p>
+    <input id="url" placeholder="https://votre-domaine" />
+    <button id="go">Ouvrir le terminal</button>
+    <p class="err" id="err"></p>
+  </main>
+  <script>
+    document.getElementById("go").onclick = async () => {
+      const url = document.getElementById("url").value.trim();
+      try {
+        const saved = await window.sfk.saveUrl(url);
+        location.href = saved;
+      } catch (err) {
+        document.getElementById("err").textContent = err.message || "Adresse invalide.";
+      }
+    };
+  </script>
+</body>
+</html>

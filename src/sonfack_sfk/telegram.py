@@ -14,12 +14,18 @@ log = logging.getLogger("sonfack.telegram")
 class TelegramAlerter:
     def __init__(self) -> None:
         self.token, self.chat_id = telegram_credentials()
+        self.on_alert = None
 
     @property
     def enabled(self) -> bool:
         return bool(self.token and self.chat_id)
 
     async def send(self, text: str) -> None:
+        if self.on_alert is not None:
+            try:
+                self.on_alert(text)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("alerte locale: %s", exc)
         if not self.enabled:
             return
         url = f"https://api.telegram.org/bot{self.token}/sendMessage"

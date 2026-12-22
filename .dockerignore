@@ -1,0 +1,11 @@
+.git
+data/klines
+data/runtime
+desktop/node_modules
+desktop/dist
+**/__pycache__
+.pytest_cache
+*.sqlite
+.env
+deploy/oracle/.env
+deploy/oracle/data
