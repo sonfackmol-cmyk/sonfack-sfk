@@ -8,6 +8,7 @@ from typing import Any, Optional
 import aiohttp
 
 from sonfack_sfk.binance.auth import signed_query
+from sonfack_sfk.candles import normalize_epoch_ms, rest_kline_closed
 from sonfack_sfk.config import DEMO_REST_API, assert_demo_only, binance_credentials
 from sonfack_sfk.models import Candle
 
@@ -144,17 +145,19 @@ class DemoRest:
                 raise RuntimeError(f"keepalive listenKey HTTP {resp.status}: {data}")
 
 
-def _parse_kline(row: list[Any]) -> Candle:
+def _parse_kline(row: list[Any], at_ms: Optional[int] = None) -> Candle:
+    open_time = normalize_epoch_ms(int(row[0]))
+    close_time = normalize_epoch_ms(int(row[6]))
     return Candle(
-        open_time=int(row[0]),
+        open_time=open_time,
         open=float(row[1]),
         high=float(row[2]),
         low=float(row[3]),
         close=float(row[4]),
         volume=float(row[5]),
-        close_time=int(row[6]),
+        close_time=close_time,
         quote_volume=float(row[7]),
-        closed=True,
+        closed=rest_kline_closed(close_time, at_ms),
     )
 
 

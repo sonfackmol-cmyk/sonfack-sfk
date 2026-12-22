@@ -1,4 +1,4 @@
-from sonfack_sfk.agents.fibonacci import compute_fib, evaluate as fibonacci, fib_levels, tracking_done
+from sonfack_sfk.agents.fibonacci import compute_fib, evaluate as fibonacci, fib_levels, tracking_done, zone_bounds
 from sonfack_sfk.models import Signal
 from tests.helpers import candle
 
@@ -25,12 +25,12 @@ def _confirm():
 
 
 def _pullback():
-    # Entre dans la zone 1,0618 – 1,0382.
+    # Le bas 1,05 atteint le niveau 38,2 % = 1,0618.
     return candle(24, 1.075, 1.075, 1.05, 1.055, 120)
 
 
 def _entry():
-    # Verte, clôture au-dessus du haut précédent 1,07, clôture >= 1,0382.
+    # Verte, clôture au-dessus du haut précédent 1,07, clôture >= 1,0382 et sous H.
     return candle(25, 1.055, 1.08, 1.05, 1.078, 140)
 
 
@@ -52,6 +52,9 @@ def test_fib_numeric_example_levels():
     assert round(levels["50"], 4) == 1.0500
     assert round(levels["61.8"], 4) == 1.0382
     assert round(levels["78.6"], 4) == 1.0214
+    low, high = zone_bounds(levels)
+    assert round(high, 4) == 1.0618
+    assert round(low, 4) == 1.0382
 
 
 def test_fib_a_low_is_lowest_of_20_before_peak():
@@ -59,6 +62,16 @@ def test_fib_a_low_is_lowest_of_20_before_peak():
     fib = compute_fib(_sig(series), series)
     assert fib.low == 1.00
     assert fib.high == 1.10
+
+
+def test_fib_h_counts_from_the_signal_candle_inclusive():
+    series = _base_before_peak() + [_signal()]
+    # Le signal lui-même est le sommet tant qu'aucune bougie suivante ne le dépasse.
+    series.append(candle(21, 1.03, 1.035, 1.02, 1.03, 100))
+    series.append(candle(22, 1.03, 1.034, 1.02, 1.025, 100))
+    fib = compute_fib(_sig(series), series)
+    assert fib.high == 1.04
+    assert fib.confirmed is True
 
 
 def test_fib_b_peak_confirmed_by_two_closed_candles():
@@ -71,6 +84,17 @@ def test_fib_b_peak_confirmed_by_two_closed_candles():
     assert fib.high == 1.10
 
 
+def test_fib_unclosed_candle_does_not_confirm_or_enter():
+    series = _base_before_peak() + [_signal(), _peak(), _confirm()[0]]
+    forming = candle(23, 1.085, 1.085, 1.07, 1.075, 120, closed=False)
+    series.append(forming)
+    fib = compute_fib(_sig(series), series)
+    assert fib.confirmed is False
+    ready = _series()
+    ready[-1] = candle(25, 1.055, 1.08, 1.05, 1.078, 140, closed=False)
+    assert fibonacci(_sig(ready), ready).yes is False
+
+
 def test_fib_c_impulse_requires_two_percent():
     base = [candle(i, 1.00, 1.005, 1.00, 1.002, 100) for i in range(20)]
     signal = candle(20, 1.00, 1.008, 1.00, 1.006, 400)
@@ -80,10 +104,13 @@ def test_fib_c_impulse_requires_two_percent():
     sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0)
     fib = compute_fib(sig, series)
     assert fib.impulse_ok is False
-    assert fibonacci(sig, series).yes is False
+    verdict = fibonacci(sig, series)
+    assert verdict.yes is False
+    assert "impulsion" in verdict.reason
+    assert verdict.rule == "impulsion"
 
 
-def test_fib_d_and_example_buy_zone():
+def test_fib_d_zone_requires_low_to_reach_382():
     series = _series()
     fib = compute_fib(_sig(series), series)
     assert round(fib.level_382, 4) == 1.0618
@@ -91,12 +118,22 @@ def test_fib_d_and_example_buy_zone():
     assert fib.pullback_seen is True
 
 
-def test_fib_e_price_must_reenter_zone():
+def test_fib_e_low_above_382_is_not_a_pullback():
     series = _base_before_peak() + [_signal(), _peak(), *_confirm()]
+    # Bas 1,065 : au-dessus de 1,0618, la zone n'est pas atteinte.
     series.append(candle(24, 1.075, 1.08, 1.065, 1.07, 100))
     fib = compute_fib(_sig(series), series)
     assert fib.pullback_seen is False
     assert fibonacci(_sig(series), series).yes is False
+
+
+def test_fib_low_of_1055_does_not_reach_382():
+    series = _base_before_peak() + [_signal(), _peak(), *_confirm()]
+    series.append(candle(24, 1.075, 1.075, 1.055, 1.06, 100))
+    assert compute_fib(_sig(series), series).pullback_seen is True
+    shallow = _base_before_peak() + [_signal(), _peak(), *_confirm()]
+    shallow.append(candle(24, 1.075, 1.075, 1.0620, 1.07, 100))
+    assert compute_fib(_sig(shallow), shallow).pullback_seen is False
 
 
 def test_fib_f_entry_green_above_previous_high_and_close_at_least_618():
@@ -133,44 +170,22 @@ def test_fib_g_new_high_before_pullback_recalculates():
     assert fib.pullback_seen is False
 
 
-def test_fib_g_expires_10_candles_after_peak():
+def test_fib_expires_after_20_candles_without_entry():
     series = _base_before_peak() + [_signal(), _peak()]
-    for i in range(11):
+    for i in range(20):
         series.append(candle(22 + i, 1.08, 1.09, 1.07, 1.08, 100))
+    fib = compute_fib(_sig(series), series)
+    assert fib.expired is False
+    series.append(candle(42, 1.08, 1.09, 1.07, 1.08, 100))
     fib = compute_fib(_sig(series), series)
     assert fib.expired is True
     assert tracking_done(_sig(series), series) is True
 
 
-def test_fib_zone_v1_and_v2_bounds():
-    from sonfack_sfk.agents.fibonacci import zone_bounds
-
-    levels = fib_levels(1.10, 1.00)
-    v1_low, v1_high = zone_bounds(levels, "V1")
-    v2_low, v2_high = zone_bounds(levels, "V2")
-    assert round(v1_high, 4) == 1.0618
-    assert round(v1_low, 4) == 1.0382
-    assert round(v2_high, 4) == 1.0500
-    assert round(v2_low, 4) == 1.0382
-
-
-def test_fib_pullback_low_must_touch_the_active_zone():
-    # Bas 1,055 : touche V1 (haut 1,0618), pas V2 (haut 1,0500).
-    series = _base_before_peak() + [_signal(), _peak(), *_confirm()]
-    series.append(candle(24, 1.075, 1.075, 1.055, 1.06, 100))
-    sig = _sig(series)
-    assert compute_fib(sig, series, zone="V1").pullback_seen is True
-    assert compute_fib(sig, series, zone="V2").pullback_seen is False
-    series.append(candle(25, 1.06, 1.06, 1.05, 1.052, 100))
-    assert compute_fib(sig, series, zone="V2").pullback_seen is True
-
-
 def test_fib_entry_close_must_stay_below_h():
     series = _series()
-    # Clôture égale à H : refusée. Le haut de la bougie ne dépasse pas H.
     series[-1] = candle(25, 1.09, 1.10, 1.05, 1.10, 140)
     assert fibonacci(_sig(series), series).yes is False
-    # Clôture exactement au niveau 61,8 %, au-dessus du haut précédent, et sous H.
     series[-2] = candle(24, 1.04, 1.038, 1.03, 1.032, 120)
     series[-1] = candle(25, 1.032, 1.05, 1.03, 1.0382, 140)
     verdict = fibonacci(_sig(series), series)
@@ -178,14 +193,13 @@ def test_fib_entry_close_must_stay_below_h():
     assert "ENTRÉE" in verdict.reason
 
 
-def test_fib_cancel_if_no_confirmed_high_10_candles_after_signal():
+def test_fib_cancel_if_no_confirmed_high_20_candles_after_signal():
     series = _base_before_peak() + [_signal()]
-    for i in range(9):
-        # Chaque bougie fait un nouveau sommet : H n'a jamais 2 bougies de confirmation.
+    for i in range(19):
         series.append(candle(21 + i, 1.03, 1.05 + i * 0.01, 1.02, 1.04, 100))
     fib = compute_fib(_sig(series), series)
     assert fib.cancelled is False
-    series.append(candle(30, 1.04, 1.20, 1.03, 1.10, 100))
+    series.append(candle(40, 1.04, 1.30, 1.03, 1.10, 100))
     fib = compute_fib(_sig(series), series)
     assert fib.cancelled is True
     assert "pas de H confirmé" in fib.reason

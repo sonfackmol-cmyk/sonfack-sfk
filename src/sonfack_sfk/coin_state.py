@@ -1,31 +1,34 @@
 """État d'un coin. Un coin a un seul état à la fois.
 
-Ordre : SIGNAL > ATTENTE REPLI > ENTRÉE > EN POSITION > TERMINÉ, ou ANNULÉ.
+Ordre : SIGNAL > ATTENTE H > ATTENTE REPLI > ENTRÉE > EN POSITION > TERMINÉ, ou ANNULÉ.
+Après ANNULÉ ou TERMINÉ, le coin redevient immédiatement disponible pour un nouveau SIGNAL.
 """
 
 from __future__ import annotations
 
 SIGNAL = "SIGNAL"
+ATTENTE_H = "ATTENTE H"
 ATTENTE_REPLI = "ATTENTE REPLI"
 ENTREE = "ENTRÉE"
 EN_POSITION = "EN POSITION"
 TERMINE = "TERMINÉ"
 ANNULE = "ANNULÉ"
 
-STATES = (SIGNAL, ATTENTE_REPLI, ENTREE, EN_POSITION, TERMINE, ANNULE)
+STATES = (SIGNAL, ATTENTE_H, ATTENTE_REPLI, ENTREE, EN_POSITION, TERMINE, ANNULE)
 
 # Transitions autorisées. Rester dans le même état est permis.
 ALLOWED: dict[str, frozenset[str]] = {
     "": frozenset({SIGNAL}),
     TERMINE: frozenset({SIGNAL}),
     ANNULE: frozenset({SIGNAL}),
-    SIGNAL: frozenset({SIGNAL, ATTENTE_REPLI, ANNULE}),
+    SIGNAL: frozenset({SIGNAL, ATTENTE_H, ANNULE}),
+    ATTENTE_H: frozenset({ATTENTE_H, ATTENTE_REPLI, ANNULE}),
     ATTENTE_REPLI: frozenset({ATTENTE_REPLI, ENTREE, ANNULE}),
     ENTREE: frozenset({ENTREE, ATTENTE_REPLI, EN_POSITION, ANNULE}),
     EN_POSITION: frozenset({EN_POSITION, TERMINE}),
 }
 
-ACTIVE = frozenset({SIGNAL, ATTENTE_REPLI, ENTREE, EN_POSITION})
+ACTIVE = frozenset({SIGNAL, ATTENTE_H, ATTENTE_REPLI, ENTREE, EN_POSITION})
 
 
 class CoinStateError(ValueError):

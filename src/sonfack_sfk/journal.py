@@ -101,7 +101,10 @@ class Journal:
                         ts_ms BIGINT NOT NULL,
                         symbol TEXT NOT NULL,
                         agent TEXT NOT NULL,
-                        reason TEXT NOT NULL
+                        reason TEXT NOT NULL,
+                        rule TEXT NOT NULL DEFAULT '',
+                        value TEXT NOT NULL DEFAULT '',
+                        threshold TEXT NOT NULL DEFAULT ''
                     )
                     """
                 )
@@ -146,7 +149,10 @@ class Journal:
                         ts_ms INTEGER NOT NULL,
                         symbol TEXT NOT NULL,
                         agent TEXT NOT NULL,
-                        reason TEXT NOT NULL
+                        reason TEXT NOT NULL,
+                        rule TEXT NOT NULL DEFAULT '',
+                        value TEXT NOT NULL DEFAULT '',
+                        threshold TEXT NOT NULL DEFAULT ''
                     );
                     CREATE TABLE IF NOT EXISTS kv (
                         key TEXT PRIMARY KEY,
@@ -156,6 +162,7 @@ class Journal:
                 )
             self._conn.commit()
             self._ensure_setup_column()
+            self._ensure_rejection_columns()
 
     def _ensure_setup_column(self) -> None:
         if self.backend == "postgres":
@@ -167,6 +174,18 @@ class Journal:
             self._conn.execute("ALTER TABLE trades ADD COLUMN setup TEXT")
             self._conn.commit()
 
+    def _ensure_rejection_columns(self) -> None:
+        if self.backend == "postgres":
+            for column in ("rule", "value", "threshold"):
+                self._conn.execute(f"ALTER TABLE rejections ADD COLUMN IF NOT EXISTS {column} TEXT NOT NULL DEFAULT ''")
+            self._conn.commit()
+            return
+        cols = [row[1] for row in self._conn.execute("PRAGMA table_info(rejections)").fetchall()]
+        for column in ("rule", "value", "threshold"):
+            if column not in cols:
+                self._conn.execute(f"ALTER TABLE rejections ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+        self._conn.commit()
+
     def log_event(self, kind: str, payload: dict[str, Any]) -> None:
         with self._lock:
             self._reconnect_if_needed()
@@ -176,12 +195,25 @@ class Journal:
             )
             self._conn.commit()
 
-    def log_rejection(self, symbol: str, agent: str, reason: str) -> None:
+    def log_rejection(
+        self,
+        symbol: str,
+        agent: str,
+        reason: str,
+        rule: str = "",
+        value: str = "",
+        threshold: str = "",
+    ) -> None:
         with self._lock:
             self._reconnect_if_needed()
             self._conn.execute(
-                self._sql("INSERT INTO rejections (ts_ms, symbol, agent, reason) VALUES (?, ?, ?, ?)"),
-                (int(time.time() * 1000), symbol, agent, reason),
+                self._sql(
+                    """
+                    INSERT INTO rejections (ts_ms, symbol, agent, reason, rule, value, threshold)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """
+                ),
+                (int(time.time() * 1000), symbol, agent, reason, rule or "", str(value or ""), str(threshold or "")),
             )
             self._conn.commit()
 
@@ -287,6 +319,42 @@ class Journal:
                 self._sql("SELECT * FROM rejections ORDER BY id DESC LIMIT ?"), (limit,)
             ).fetchall()
         return [dict(r) for r in rows]
+
+    def rejection_counts(self) -> list[dict[str, Any]]:
+        with self._lock:
+            self._reconnect_if_needed()
+            rows = self._conn.execute(
+                """
+                SELECT agent, COALESCE(rule, '') AS rule, reason, COUNT(*) AS n
+                FROM rejections
+                GROUP BY agent, COALESCE(rule, ''), reason
+                ORDER BY n DESC, agent
+                """
+            ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            item["count"] = int(item.pop("n"))
+            out.append(item)
+        return out
+
+    def rejection_counts_by_rule(self) -> list[dict[str, Any]]:
+        with self._lock:
+            self._reconnect_if_needed()
+            rows = self._conn.execute(
+                """
+                SELECT agent, COALESCE(NULLIF(rule, ''), reason) AS rule, COUNT(*) AS n
+                FROM rejections
+                GROUP BY agent, COALESCE(NULLIF(rule, ''), reason)
+                ORDER BY n DESC, agent
+                """
+            ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            item["count"] = int(item.pop("n"))
+            out.append(item)
+        return out
 
     def recent_events(self, limit: int = 80) -> list[dict[str, Any]]:
         with self._lock:

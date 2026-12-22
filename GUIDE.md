@@ -1,13 +1,16 @@
 # Guide simple — SONFACK SFK
 
-Bot de scalping meme coins, **100 % automatique**. Le déploiement actuel tourne en **MODE DÉMO VIRTUEL – 100 USDT** : solde virtuel, prix Binance réels, aucun ordre envoyé. Le mode compte démo Binance reste disponible plus tard, et le trading réel reste verrouillé.
+Bot de scalping meme coins, **100 % automatique**. Stratégie unique : **repli Fibonacci V3**. Le déploiement par défaut est `EXECUTION_MODE=PAPER` : solde virtuel de **100 USDT**, fills papier sur le **carnet réel** Binance, données de marché publiques mainnet. Aucun argent réel. Le chemin compte démo reste disponible seulement si `EXECUTION_MODE=DEMO_ACCOUNT` et si les deux clés démo sont présentes. Même dans ce cas, les prix, bougies et carnets viennent du marché réel public, jamais du marché démo. Le trading réel reste verrouillé.
 
 ## Ce que fait le bot
 
-- Il surveille les meme coins USDT de la liste `data/meme_coins.json`.
+- Il surveille les meme coins USDT de la liste `data/meme_coins.json`. Aucun BTC.
+- Au démarrage, il charge **200 bougies M1, M5 et M15** par coin.
+- Une bougie compte seulement quand elle est clôturée (`k.x = true`). Les indicateurs utilisent uniquement les bougies clôturées.
+- Une donnée de plus de 3 secondes : pas d'achat.
 - Dès qu'une bougie M1 se clôture, les 8 agents décident tout seuls.
-- S'ils disent tous OUI, le Maître achète 20 USDT. La Sortie pose le TP/SL.
-- Capital du bot : **100 USDT**, même si le compte démo en a plus.
+- S'ils disent tous OUI, le Maître achète 20 USDT au marché. La Sortie pose le TP/SL.
+- Capital du bot : **100 USDT**, même si le compte démo en a plus. Achat seulement, sans levier.
 - Objectif du jour : **+30 USDT net**. Ce n'est pas une obligation. Ensuite, plus d'achat jusqu'à minuit, heure du Koweït.
 
 ## Les 8 agents
@@ -16,12 +19,14 @@ Bot de scalping meme coins, **100 % automatique**. Le déploiement actuel tourne
 2. **Filtre** — liquidité, spread, profondeur, pas déjà envolé.
 3. **Marché** — refuse si plus de la moitié des meme coins surveillés perdent plus de 2 % sur 15 min. Aucun filtre sur le BTC.
 4. **Tendance** — M5 EMA9 > EMA21, et dernière clôture M15 au-dessus de l'EMA50.
-5. **Fibonacci** — H confirmé par 2 bougies, L = plus bas des 20 bougies avant H, zone V1 (38,2–61,8 %) ou V2 (50–61,8 %). Le dashboard affiche la ZONE en cours. Dit ENTRÉE quand le repli est prêt.
-6. **Risque** — 20 USDT, 2 positions max, pauses et arrêt du jour.
+5. **Fibonacci V3** — H = plus haut depuis la bougie signal, incluse. H est confirmé quand 2 bougies clôturées suivantes ne le dépassent pas. Un nouveau sommet recommence le compte. L = plus bas des 20 bougies avant la bougie de H. Impulsion `(H − L) / L` : refus « impulsion » si elle est sous 2 %. Zone 38,2–61,8 % : le bas d'une bougie après H doit atteindre le niveau 38,2 % ou plus bas. ENTRÉE : bougie M1 clôturée verte, clôture au-dessus du haut de la précédente, clôture ≥ 61,8 % et < H. Annulation : prix sous 78,6 % ; H non confirmé 20 bougies après le signal ; pas d'entrée 20 bougies après H.
+6. **Risque** — 20 USDT, 2 positions max, 1 par coin, pauses et arrêt du jour. Ni moyenne à la baisse, ni doublement.
 7. **Sortie** — seul agent qui vend. TP +2,7 %, SL −1,5 %, puis règles de suivi.
-8. **Maître** — seul agent qui achète, si Fibonacci dit ENTRÉE et que Filtre, Marché, Tendance et Risque disent OUI.
+8. **Maître** — seul agent qui achète, au marché, tout de suite, si Fibonacci dit ENTRÉE et que Filtre, Marché, Tendance et Risque disent OUI. Annule si le prix dépasse de plus de 0,3 % la clôture d'entrée. Pas d'ordre en double.
 
-Chaque coin a un seul état : SIGNAL, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ. Le dashboard affiche cet état.
+Chaque coin a un seul état : SIGNAL, ATTENTE H, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ. Après une annulation ou la fin d'un trade, le coin redevient tout de suite disponible. Le dashboard affiche cet état.
+
+Chaque refus est journalisé avec l'heure, le coin, l'agent, la règle, la valeur et le seuil. Le dashboard montre aussi les compteurs par raison et le journal des trades avec les frais.
 
 ## Hébergement gratuit — Render Francfort
 
@@ -62,11 +67,10 @@ Optionnelles pour le mode papier :
 
 Pour le compte démo Binance, en plus :
 
-- `EXECUTION_MODE=DEMO_ACCOUNT`
 - `BINANCE_API_KEY`
 - `BINANCE_API_SECRET`
 
-`EXECUTION_MODE` vaut `PAPER` par défaut. Les clés Binance ne sont pas nécessaires tant que le mode papier est actif. Le réel reste refusé.
+Le défaut est le papier sur le marché réel. Les clés seules ne changent pas ce mode. Le compte démo n'envoie des ordres que si `EXECUTION_MODE=DEMO_ACCOUNT` et si les deux clés sont présentes. Le réel reste refusé.
 
 Render fournit tout seul `PORT`, `RENDER`, `RENDER_EXTERNAL_URL` et `RENDER_EXTERNAL_HOSTNAME`. Ne les créez pas à la main.
 
@@ -168,7 +172,7 @@ L'application ouvre le même terminal, avec le bouton STOP.
 
 Pour ce déploiement virtuel, aucune clé Binance n'est nécessaire. Telegram est optionnel.
 
-Plus tard, pour le compte démo Binance (`EXECUTION_MODE=DEMO_ACCOUNT`), créer les clés sur [https://demo.binance.com](https://demo.binance.com) :
+Pour le compte démo Binance, créer les clés sur [https://demo.binance.com](https://demo.binance.com) :
 
 - trading spot autorisé
 - **droit de retrait désactivé**
@@ -188,18 +192,44 @@ python3 -m sonfack_sfk.main
 
 Puis ouvrir `http://127.0.0.1:10000`.
 
+## Preuve papier : achat puis vente TEST
+
+En mode papier, `POST /api/proof-trade` achète puis revend **20 USDT** de DOGEUSDT sur le carnet réel. Le trade est enregistré dans le journal avec les frais, les prix et les horodatages. Aucun ordre n'est envoyé à Binance.
+
+```bash
+DASHBOARD_PASSWORD='votre-mot-de-passe' PYTHONPATH=src python3 scripts/proof_paper_trade.py
+```
+
+## Preuve compte démo, secondaire
+
+Sans clés, la commande refuse et n'envoie aucun ordre :
+
+```bash
+PYTHONPATH=src python3 scripts/proof_demo_trade.py
+```
+
+Avec les clés démo, elle achète puis revend sur le compte démo et enregistre la preuve dans `data/runtime/proof_trade.json`. Ce chemin reste secondaire.
+
+## Bougies M1
+
+20 bougies M1 clôturées durent 20 minutes. Le comptage ignore une bougie tant que `k.x` n'est pas vrai, et une reconnexion ou un chevauchement REST/WS ne compte pas deux fois la même bougie.
+
 ## Backtest
 
-La démo n'a pas 6 mois d'historique. Le backtest utilise les archives publiques Binance (`data.binance.vision`).
+La démo n'a pas l'historique demandé. Le backtest utilise les archives publiques Binance (`data.binance.vision`), frais 0,1 % par ordre et glissement 0,05 %. Fenêtres : 1, 2, 3 et 6 mois, fin le 21 décembre 2026.
+
+Le spread et la profondeur ne sont pas dans les klines historiques. Le backtest ne peut pas les mesurer. Il passe un carnet neutre documenté, et ces deux contrôles restent actifs en live.
 
 ```bash
 python3 scripts/download_klines.py
 PYTHONPATH=src python3 -m sonfack_sfk.backtest
 ```
 
+Porte de Mol, pour chaque période : gain net > 0, profit factor > 1,2, baisse maximale < 10 %. L'argent réel reste interdit tant que cette porte ne passe pas.
+
 ## Sécurité
 
-- Endpoints démo uniquement.
+- Données de marché : REST et flux publics Binance mainnet uniquement. Les endpoints démo restent réservés au chemin d'ordres optionnel, et seulement si `EXECUTION_MODE=DEMO_ACCOUNT` et si les deux clés sont présentes.
 - Donnée de plus de 3 secondes : pas d'achat.
 - Reconnexion WebSocket automatique.
 - Reprise des positions après coupure.

@@ -237,8 +237,7 @@ function drawChart(chart, focus, now) {
     chartGeom.levels.L = hline(fib.L, "#8ea0c0", "L");
     hline(fib["61.8"], "#3dffb0", "61,8");
     hline(fib["78.6"], "#ff5d73", "78,6");
-    if (fib.zone === "V2") hline(fib["50"], "#9b8cff", "50");
-    else hline(fib["38.2"], "#4de2ff", "38,2");
+    hline(fib["38.2"], "#4de2ff", "38,2");
   }
   chartGeom.levels.entry = hline(focus.entry, "#4de2ff", "entrée");
   chartGeom.levels.tp = hline(focus.tp, "#3dffb0", "TP");
@@ -543,11 +542,11 @@ function renderTables(s) {
   }
   const setupLine = document.getElementById("setupLine");
   if (setupLine) {
-    setupLine.textContent = s.setup_actif || "Stratégie unique : repli Fibonacci";
+    setupLine.textContent = s.setup_actif || "Stratégie unique : repli Fibonacci V3";
   }
   const zoneLine = document.getElementById("zoneLine");
   if (zoneLine) {
-    zoneLine.textContent = s.zone || "ZONE : V2 (50 % – 61,8 %)";
+    zoneLine.textContent = s.zone || "ZONE : 38,2 % – 61,8 %";
   }
   document.getElementById("resumeBtn").hidden = !s.buys_halted;
 
@@ -563,10 +562,14 @@ function renderTables(s) {
   posBody.innerHTML = (s.positions || []).map(p => `<tr><td>${p.symbol}${p.proof ? " · preuve" : ""}</td><td>${p.setup || "—"}</td><td>${fmt(p.entry, 8)}</td><td>${fmt(p.last, 8)}</td><td>${fmt(p.pnl_pct, 2)} %</td><td>${fmt(p.tp, 8)} / ${fmt(p.sl, 8)}</td></tr>`).join("") || "<tr><td colspan='6'>Aucune position</td></tr>";
 
   const tradeBody = document.querySelector("#tradeTable tbody");
-  tradeBody.innerHTML = (s.trades || []).map(t => `<tr><td>${t.symbol}${t.proof ? " · preuve" : ""}</td><td>${t.setup || "—"}</td><td>${t.status}</td><td>${t.pnl_net == null ? "—" : fmt(t.pnl_net, 4)}</td><td>${t.reason || "—"}</td></tr>`).join("") || "<tr><td colspan='5'>Aucun trade</td></tr>";
+  tradeBody.innerHTML = (s.trades || []).map(t => `<tr><td>${t.symbol}${t.proof ? " · preuve" : ""}</td><td>${t.setup || "—"}</td><td>${t.status}</td><td>${t.pnl_net == null ? "—" : fmt(t.pnl_net, 4)}</td><td>${t.fees == null ? "—" : fmt(t.fees, 4)}</td><td>${t.reason || "—"}</td></tr>`).join("") || "<tr><td colspan='6'>Aucun trade</td></tr>";
 
+  const rejCounts = document.getElementById("rejCounts");
+  if (rejCounts) {
+    rejCounts.innerHTML = (s.rejection_counts || []).slice(0, 12).map(r => `<li>${r.agent} · ${r.rule} · ${r.count}</li>`).join("") || "<li>Aucun compteur</li>";
+  }
   const rejBody = document.querySelector("#rejTable tbody");
-  rejBody.innerHTML = (s.rejections || []).map(r => `<tr><td>${r.agent}</td><td>${r.symbol}</td><td>${r.reason}</td></tr>`).join("") || "<tr><td colspan='3'>Aucun refus</td></tr>";
+  rejBody.innerHTML = (s.rejections || []).map(r => `<tr><td>${r.ts_ms ? new Date(r.ts_ms).toLocaleTimeString("fr-FR") : "—"}</td><td>${r.agent}</td><td>${r.symbol}</td><td>${r.rule || "—"}</td><td>${r.value || "—"}</td><td>${r.threshold || "—"}</td><td>${r.reason}</td></tr>`).join("") || "<tr><td colspan='7'>Aucun refus</td></tr>";
 
   const cards = document.getElementById("agentCards");
   cards.innerHTML = AGENTS.map(a => {
@@ -598,7 +601,7 @@ function renderTables(s) {
     g.stroke();
     const legend = charts.querySelector(`small[data-fib="${sym}"]`);
     if (fib && fib.H != null) {
-      const lines = [["H", fib.H, "#e8c872"], ["38.2", fib["38.2"], "#4de2ff"], ["50", fib["50"], "#9b8cff"], ["61.8", fib["61.8"], "#3dffb0"], ["78.6", fib["78.6"], "#ff5d73"], ["L", fib.L, "#8ea0c0"]];
+      const lines = [["H", fib.H, "#e8c872"], ["38.2", fib["38.2"], "#4de2ff"], ["61.8", fib["61.8"], "#3dffb0"], ["78.6", fib["78.6"], "#ff5d73"], ["L", fib.L, "#8ea0c0"]];
       lines.forEach(([label, value, color]) => {
         if (value == null) return;
         const y = yOf(value);
@@ -609,7 +612,7 @@ function renderTables(s) {
         g.stroke();
       });
       if (legend) {
-        const zone = fib.zone ? `ZONE ${fib.zone}` : "";
+        const zone = "ZONE 38,2–61,8 %";
         legend.textContent = [zone, ...lines.filter(([, value]) => value != null).map(([label, value]) => `${label} ${fmt(value, 8)}`)].filter(Boolean).join(" · ");
       }
     } else if (legend) {

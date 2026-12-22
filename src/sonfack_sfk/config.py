@@ -75,8 +75,7 @@ TREND_EMA_FAST = 9
 TREND_EMA_SLOW = 21
 TREND_EMA_M15 = 50
 
-# Stratégie unique : repli Fibonacci V2. ZONE choisie sur les 4 premiers mois : V2.
-FIB_ZONE = "V2"
+# Stratégie unique : repli Fibonacci V3. Zone 38,2–61,8 %.
 FIB_LOOKBACK = 20
 FIB_MIN_IMPULSE_PCT = 2.0
 FIB_LEVEL_382 = 0.382
@@ -84,7 +83,10 @@ FIB_LEVEL_500 = 0.500
 FIB_LEVEL_618 = 0.618
 FIB_LEVEL_786 = 0.786
 FIB_CONFIRM_CANDLES = 2
-FIB_ENTRY_WINDOW = 10
+FIB_H_WINDOW = 20
+FIB_ENTRY_WINDOW = 20
+KLINE_BOOTSTRAP = 200
+MASTER_MAX_ABOVE_ENTRY_PCT = 0.3
 
 EXIT_TP_PCT = 2.7
 EXIT_SL_PCT = 1.5
@@ -108,7 +110,8 @@ MEME_LIST_PATH = Path(__file__).resolve().parents[2] / "data" / "meme_coins.json
 RUNTIME_DIR = Path(os.environ.get("RUNTIME_DIR", "data/runtime"))
 DATABASE_PATH = Path(os.environ.get("DATABASE_PATH", str(RUNTIME_DIR / "sonfack.sqlite")))
 
-PROOF_TRADE_QUOTE_USDT = 6.0  # trade de preuve, hors stats stratégie
+PROOF_TRADE_QUOTE_USDT = 20.0  # preuve papier : 20 USDT sur le carnet réel
+DEMO_PROOF_TRADE_QUOTE_USDT = 6.0  # preuve compte démo, secondaire
 
 
 class LiveTradingLockedError(RuntimeError):
@@ -176,16 +179,20 @@ def load_secret(name: str, default: str = "") -> str:
 
 
 def execution_mode() -> str:
-    """PAPER par défaut. DEMO_ACCOUNT garde les ordres sur le compte démo Binance.
+    """Défaut : PAPER, fills virtuels sur le carnet réel.
 
-    Le réel reste verrouillé : toute autre valeur est refusée.
+    DEMO_ACCOUNT n'est actif que si EXECUTION_MODE le demande ET si les deux clés démo sont présentes.
+    Les clés seules ne quittent pas le papier. Le réel reste verrouillé.
     """
     assert_demo_only()
     raw = os.environ.get("EXECUTION_MODE", "PAPER").strip().upper()
     if raw in ("", "PAPER", "PAPER_TRADING", "VIRTUAL"):
         return "PAPER"
     if raw in ("DEMO_ACCOUNT", "DEMO"):
-        return "DEMO_ACCOUNT"
+        key, secret = binance_credentials()
+        if key and secret:
+            return "DEMO_ACCOUNT"
+        return "PAPER"
     raise LiveTradingLockedError(
         "EXECUTION_MODE doit être PAPER ou DEMO_ACCOUNT. Le réel est verrouillé."
     )
@@ -195,23 +202,13 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL", "").strip()
 
 
-def fib_zone() -> str:
-    raw = os.environ.get("FIB_ZONE", FIB_ZONE).strip().upper()
-    if raw not in ("V1", "V2"):
-        return FIB_ZONE
-    return raw
-
-
 def strategy_label() -> str:
     """Libellé dashboard de la stratégie unique."""
-    return "Stratégie unique : repli Fibonacci"
+    return "Stratégie unique : repli Fibonacci V3"
 
 
 def zone_label() -> str:
-    zone = fib_zone()
-    if zone == "V2":
-        return "ZONE : V2 (50 % – 61,8 %)"
-    return "ZONE : V1 (38,2 % – 61,8 %)"
+    return "ZONE : 38,2 % – 61,8 %"
 
 
 def assert_public_market_url(url: str) -> None:

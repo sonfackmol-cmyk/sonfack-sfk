@@ -235,8 +235,11 @@ def test_dashboard_shows_required_french_items():
         "STOP",
         "+30 USDT",
         "capital bot 100 USDT",
-        "Stratégie unique : repli Fibonacci",
+        "Stratégie unique : repli Fibonacci V3",
         "ZONE",
+        "Frais",
+        "Règle",
+        "Seuil",
         "État des coins",
         "/static/app.js",
     ):
@@ -246,6 +249,7 @@ def test_dashboard_shows_required_french_items():
     main = (ROOT / "src/sonfack_sfk/main.py").read_text(encoding="utf-8")
     assert "DASHBOARD_PASSWORD" in main or "dashboard_password" in main
     assert "/api/stop" in main
+    assert "/api/proof-trade" in main
 
 
 def test_telegram_alerts_are_french_and_orders_stay_on_demo_ws():

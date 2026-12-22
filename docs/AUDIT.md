@@ -6,7 +6,7 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 
 | Règle | Fichier / fonction | Preuve |
 | --- | --- | --- |
-| Binance Spot DEMO uniquement. REST `https://demo-api.binance.com/api`, ordres `wss://demo-ws-api.binance.com/ws-api/v3`, flux `wss://demo-stream.binance.com/ws` | `config.py` `DEMO_*`, `assert_demo_only` | `tests/test_config_lock.py::test_demo_endpoints_locked` |
+| Données de marché : REST et flux publics mainnet (`PublicRest`, `PublicStreams`). Ordres réels verrouillés. Le compte démo n'envoie des ordres que si `EXECUTION_MODE=DEMO_ACCOUNT` et si les deux clés sont présentes | `config.py` `PUBLIC_*`, `execution_mode`, `engine.py` `Engine.__init__` | `tests/test_paper.py`, `tests/test_proof_and_master.py`, `tests/test_config_lock.py::test_demo_endpoints_locked` |
 | Trading réel impossible sans accord explicite. Verrou par défaut | `config.py` `LIVE_TRADING_HARD_LOCK`, `ALLOW_LIVE_TRADING`, `assert_demo_only` | `tests/test_config_lock.py::test_live_env_rejected` |
 | Capital bot 100 USDT même si le compte démo a plus | `config.py` `BOT_CAPITAL_USDT`, `engine.py` `Engine.__init__` lit `bot_cash` | `tests/test_spec.py::test_capital_and_fee_constants` |
 | Achat seul, pas de levier, paires USDT | `ws_api.py` `market_buy_quote` side BUY ; `pairs.py` `verify_against_exchange` garde `quoteAsset == USDT` | `tests/test_spec.py::test_telegram_alerts_are_french_and_orders_stay_on_demo_ws`, `test_meme_list_daily_verification_keeps_only_trading_usdt` |
@@ -55,21 +55,16 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 
 | Règle | Fichier / fonction | Preuve |
 | --- | --- | --- |
-| Stratégie unique : repli Fibonacci. Setups A et B supprimés | `agents/fibonacci.py` ; plus de `sniper.py` ni de drapeaux A/B dans `config.py` | `tests/test_agents.py::test_setups_a_and_b_are_gone` |
-| Seul à toucher à Fibonacci. Calcule L, H, les niveaux et l'entrée | `fibonacci.py` `compute_fib`, `evaluate` | `tests/test_fibonacci.py` |
-| H d'abord : plus haut depuis le signal, confirmé par 2 bougies clôturées qui ne le dépassent pas | `fibonacci.py` `compute_fib` | `test_fib_b_peak_confirmed_by_two_closed_candles` |
-| L ensuite : plus bas des 20 bougies avant H | `fibonacci.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
-| Impulsion (H − L) / L ≥ 2 % | `fibonacci.py` `compute_fib`, `FIB_MIN_IMPULSE_PCT` | `test_fib_c_impulse_requires_two_percent` |
-| Niveaux 38,2 / 50 / 61,8 / 78,6. Niveau = H − ratio × (H − L) | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels` |
-| ZONE V1 = 38,2–61,8 %. ZONE V2 = 50–61,8 %. Paramètre `FIB_ZONE`. Live après le choix des 4 premiers mois : V2 | `config.py` `fib_zone`, `fibonacci.py` `zone_bounds` | `test_fib_zone_v1_and_v2_bounds` |
-| Le bas du repli doit toucher la zone : le plus bas après H atteint le haut de la zone. Un bas sous 61,8 % a traversé la zone ; l'annulation reste sous 78,6 % | `fibonacci.py` `compute_fib` | `test_fib_e_price_must_reenter_zone`, `test_fib_pullback_low_must_touch_the_active_zone` |
-| ENTRÉE : bougie M1 verte, clôture au-dessus du haut précédent, clôture ≥ 61,8 % et sous H | `fibonacci.py` `_check_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618`, `test_fib_entry_close_must_stay_below_h` |
-| Annulation : prix sous 78,6 %, 10 bougies après H sans entrée, ou pas de H confirmé 10 bougies après le signal | `fibonacci.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_g_expires_10_candles_after_peak`, `test_fib_cancel_if_no_confirmed_high_10_candles_after_signal` |
-| Nouveau sommet avant l'entrée : recalculer H, L, confirmation et repli | `fibonacci.py` `compute_fib` | `test_fib_g_new_high_before_pullback_recalculates`, `test_fib_new_high_before_entry_recalculates` |
-| Exemple L=1,00 H=1,10 : V1 1,0618–1,0382, V2 1,0500–1,0382, annulation sous 1,0214 | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels`, `test_fib_zone_v1_and_v2_bounds`, `test_fib_g_cancel_below_786` |
-| Un seul achat par signal | `fibonacci.py` `evaluate`, `engine.py` `_try_entry` | `test_one_buy_per_signal` |
-| Un coin a un seul état : SIGNAL, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ | `coin_state.py` `CoinBook` ; `engine.py` | `tests/test_coin_state.py` |
-| Dashboard affiche l'état de chaque coin suivi, « Stratégie unique : repli Fibonacci », et la ZONE en cours | `static/index.html`, `static/app.js`, `engine.py` `snapshot`, `config.py` `zone_label` | `tests/test_spec.py::test_dashboard_shows_required_french_items` |
+| Stratégie unique : repli Fibonacci V3. V1, V2 et setups A/B/C absents | `agents/fibonacci.py`, `config.py` | `tests/test_agents.py::test_setups_a_and_b_are_gone` |
+| Au démarrage : 200 bougies M1, M5 et M15. Une bougie compte seulement clôturée | `engine.py` `_bootstrap_history`, `candles.py`, `rest.py` `_parse_kline` | `tests/test_candles.py` |
+| H = plus haut depuis la bougie signal, incluse. Confirmé par 2 bougies suivantes. Nouveau sommet : le compte recommence | `fibonacci.py` `compute_fib` | `test_fib_h_counts_from_the_signal_candle_inclusive`, `test_fib_b_peak_confirmed_by_two_closed_candles` |
+| L = plus bas des 20 bougies avant la bougie de H | `fibonacci.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
+| Impulsion (H − L) / L. Refus « impulsion » si < 2 % | `fibonacci.py` `compute_fib` | `test_fib_c_impulse_requires_two_percent` |
+| Zone 38,2–61,8 %. Le bas d'une bougie après H doit atteindre le niveau 38,2 % ou plus bas | `fibonacci.py` `compute_fib`, `zone_bounds` | `test_fib_d_zone_requires_low_to_reach_382`, `test_fib_e_low_above_382_is_not_a_pullback` |
+| ENTRÉE : bougie M1 clôturée verte, clôture au-dessus du haut précédent, ≥ 61,8 % et < H | `fibonacci.py` `_check_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618`, `test_fib_unclosed_candle_does_not_confirm_or_enter` |
+| Annulation : prix sous 78,6 % ; H non confirmé 20 bougies après le signal ; pas d'entrée 20 bougies après H | `fibonacci.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_expires_after_20_candles_without_entry`, `test_fib_cancel_if_no_confirmed_high_20_candles_after_signal` |
+| Un coin a un seul état : SIGNAL, ATTENTE H, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ. Après annulation ou fin de trade, le coin est tout de suite disponible | `coin_state.py` `CoinBook` ; `engine.py` | `tests/test_coin_state.py` |
+| Dashboard affiche « Stratégie unique : repli Fibonacci V3 » et la zone 38,2–61,8 % | `static/index.html`, `config.py` `zone_label` | `tests/test_spec.py::test_dashboard_shows_required_french_items` |
 | Agents 2 à 4 réévalués pendant l'attente du repli | `engine.py` `_track_signal` | suivi tick |
 | Niveaux Fibonacci affichés sur le graphique du coin suivi | `engine.py` `snapshot`, `static/app.js` | graphique dashboard |
 
@@ -101,6 +96,9 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 | Achète seulement si FIBONACCI dit ENTRÉE et si les agents 2, 3, 4 et 6 disent OUI | `maitre.py` `evaluate` | `tests/test_agents.py::test_maitre_requires_all_yes_and_fresh_data` |
 | Vérifie le solde bot et le solde démo | `maitre.py` `evaluate` | `tests/test_spec.py::test_maitre_freshness_and_latency_budget` |
 | Empêche les doublons | `maitre.py` `evaluate`, `engine.py` `_buy` | `test_maitre_requires_all_yes_and_fresh_data` |
+| Annule si le prix dépasse de plus de 0,3 % la clôture d'entrée | `maitre.py` `evaluate`, `engine.py` `_try_entry` | `tests/test_proof_and_master.py` |
+| Chaque refus : heure, coin, agent, règle, valeur, seuil. Compteurs par raison. Trades avec frais | `journal.py`, `engine.py` `snapshot`, dashboard | `tests/test_journal_sqlite.py` |
+| Défaut `EXECUTION_MODE=PAPER` : 100 USDT virtuels, fills sur le carnet réel, aucun ordre Binance. Les clés seules ne quittent pas le papier. Preuve papier : achat puis vente de 20 USDT DOGEUSDT, journalisée avec les frais. Preuve compte démo refusée sans clés | `config.py` `execution_mode`, `engine.py` `proof_trade`, `scripts/proof_paper_trade.py`, `scripts/proof_demo_trade.py`, `POST /api/proof-trade` | `tests/test_paper.py`, `tests/test_proof_and_master.py` |
 | Tient le journal | `journal.py`, `engine.py` `open_trade` / `close_trade` / `log_rejection` | journal SQLite utilisé par le moteur |
 
 ## Objectif du jour et horloge
@@ -115,7 +113,7 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 
 | Règle | Fichier / fonction | Preuve |
 | --- | --- | --- |
-| Reconnexion WebSocket | `binance/streams.py` `DemoStreams._run` | lecture du code : boucle de reconnexion |
+| Reconnexion WebSocket | `binance/streams.py` `PublicStreams._run` | lecture du code : boucle de reconnexion, bascule vers le miroir public |
 | Reprise des positions après coupure | `engine.py` `_recover_positions` | lecture du code |
 | Tableau de bord : en-tête SONFACK SFK, solde, PnL du jour, positions, trades, refus, état des agents, STOP | `static/index.html`, `main.py` `/api/state`, `/api/stop` | `tests/test_spec.py::test_dashboard_shows_required_french_items` ; vérification navigateur précédente |
 | Mot de passe | `main.py` `_authed`, `login` | même test, page de connexion |
@@ -132,7 +130,8 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 - La vente au marché pouvait prendre tout le solde libre du compte démo. Elle est limitée à la quantité du bot.
 - Les bornes exactes 0,15 %, 8 % et 0,8 % pouvaient être refusées à cause des flottants. Elles sont maintenant acceptées, conformément à « > ».
 
-## Non prouvé en conditions réelles de démo
+## Preuve papier et limites
 
-- Un achat et une vente démo avec identifiants d'ordre : les clés ne sont pas fournies, et cet hôte reçoit HTTP 451 de Binance.
+- Preuve papier exécutée le 22 décembre 2026 sur le carnet réel DOGEUSDT : achat puis vente de 20 USDT, trade `PREUVE` clôturé, frais journalisés. Aucun ordre envoyé à Binance.
+- Un achat et une vente sur le compte démo : les clés ne sont pas fournies. Ce chemin reste secondaire.
 - Le spread et la profondeur historiques dans le backtest.

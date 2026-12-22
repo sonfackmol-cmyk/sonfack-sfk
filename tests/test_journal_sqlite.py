@@ -24,3 +24,11 @@ def test_sqlite_journal_persists_cash_and_trade(tmp_path):
     assert again.open_trades()[0]["id"] == trade_id
     assert again.get_kv("positions")["DOGEUSDT"]["qty"] == 10
     assert again.open_trades()[0]["setup"] == "C"
+    journal.log_rejection("PEPEUSDT", "FILTRE", "spread trop large", rule="spread", value="0.20", threshold="0.15")
+    rows = journal.recent_rejections(1)
+    assert rows[0]["rule"] == "spread"
+    assert rows[0]["value"] == "0.20"
+    assert rows[0]["threshold"] == "0.15"
+    counts = journal.rejection_counts_by_rule()
+    assert counts[0]["count"] == 1
+    assert counts[0]["rule"] == "spread"

@@ -36,23 +36,39 @@ def evaluate(symbol: str, candles_m1: Sequence[Candle]) -> AgentVerdict:
             AGENT_NAME,
             False,
             f"{symbol}: historique M1 insuffisant ({len(closed)} bougies)",
+            rule="historique M1",
+            value=str(len(closed)),
+            threshold=str(SCOUT_VOLUME_LOOKBACK + 1),
         )
     last = closed[-1]
     if not last.is_green:
-        return AgentVerdict(AGENT_NAME, False, f"{symbol}: bougie M1 non verte")
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            f"{symbol}: bougie M1 non verte",
+            rule="bougie M1 verte",
+            value=f"{last.close:.8f}",
+            threshold=f"> {last.open:.8f}",
+        )
     ratio = volume_ratio(closed)
     if ratio is None:
-        return AgentVerdict(AGENT_NAME, False, f"{symbol}: moyenne de volume nulle")
+        return AgentVerdict(AGENT_NAME, False, f"{symbol}: moyenne de volume nulle", rule="volume", value="0", threshold="3")
     if ratio < SCOUT_VOLUME_MULT:
         return AgentVerdict(
             AGENT_NAME,
             False,
             f"{symbol}: volume {ratio:.2f}x < {SCOUT_VOLUME_MULT:.0f}x la moyenne des 20 précédentes",
+            rule="volume >= 3x",
+            value=f"{ratio:.2f}",
+            threshold="3",
         )
     return AgentVerdict(
         AGENT_NAME,
         True,
         f"{symbol}: bougie M1 verte, volume {ratio:.2f}x >= {SCOUT_VOLUME_MULT:.0f}x",
+        rule="volume >= 3x",
+        value=f"{ratio:.2f}",
+        threshold="3",
     )
 
 

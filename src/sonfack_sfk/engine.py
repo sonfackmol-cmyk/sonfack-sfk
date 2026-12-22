@@ -17,9 +17,11 @@ sortie = importlib.import_module("sonfack_sfk.agents.sortie")
 from sonfack_sfk.agents.risque import RiskState, pause_after_close
 from sonfack_sfk.agents.scout import rank_signals, volume_ratio
 from sonfack_sfk.agents.fibonacci import compute_fib, tracking_done
+from sonfack_sfk.candles import closed_only, merge_series, upsert_candle
 from sonfack_sfk.coin_state import (
     ACTIVE,
     ANNULE,
+    ATTENTE_H,
     ATTENTE_REPLI,
     EN_POSITION,
     ENTREE,
@@ -29,7 +31,7 @@ from sonfack_sfk.coin_state import (
 )
 from sonfack_sfk.binance.public import PublicRest
 from sonfack_sfk.binance.rest import DemoRest, parse_filters, round_step, round_tick
-from sonfack_sfk.binance.streams import DemoStreams, PublicStreams
+from sonfack_sfk.binance.streams import PublicStreams
 from sonfack_sfk.binance.userstream import DemoUserStream
 from sonfack_sfk.binance.ws_api import DemoWsApi
 from sonfack_sfk.clock import kuwait_day_key, now_utc
@@ -37,8 +39,10 @@ from sonfack_sfk.config import (
     BOT_CAPITAL_USDT,
     DAILY_TARGET_USDT,
     DATA_MAX_AGE_SECONDS,
+    DEMO_PROOF_TRADE_QUOTE_USDT,
     EXIT_MAX_HOLD_SECONDS,
     FEE_RATE,
+    KLINE_BOOTSTRAP,
     POSITION_SIZE_USDT,
     PROOF_TRADE_QUOTE_USDT,
     assert_demo_only,
@@ -77,16 +81,19 @@ class Engine:
         assert_demo_only()
         self.execution_mode = execution_mode()
         self.paper = self.execution_mode == "PAPER"
-        self.rest = PublicRest() if self.paper else DemoRest()
+        # Données de marché : toujours le marché réel public, jamais le carnet démo.
+        self.market = PublicRest()
+        self.rest = self.market if self.paper else DemoRest()
         self.ws_api = DemoWsApi()
         self.journal = Journal()
         self.telegram = TelegramAlerter()
         self.telegram.on_alert = self._push_alert
         self.last_heartbeat_ms = 0
-        self.streams = PublicStreams(self._on_market) if self.paper else DemoStreams(self._on_market)
+        self.streams = PublicStreams(self._on_market)
         self.userstream = DemoUserStream(self.rest, self._on_user) if not self.paper else None
         self._exit_busy: set[str] = set()
         self._track_busy: set[str] = set()
+        self._closed_m1: dict[str, set[int]] = {}
         self._depth_ms: dict[str, int] = {}
         self._paper_order_seq = int(self.journal.get_kv("paper_order_seq", 1))
         self.symbols: list[str] = []
@@ -167,6 +174,7 @@ class Engine:
             "mode": "DEMO",
             "execution_mode": self.execution_mode,
             "badge": "MODE DÉMO VIRTUEL – 100 USDT" if self.paper else "",
+            "market_data": "binance-public",
             "setup_actif": strategy_label(),
             "zone": zone_label(),
             "coins": self._coin_rows(),
@@ -179,6 +187,8 @@ class Engine:
             "positions": positions,
             "trades": self.journal.recent_trades(40),
             "rejections": self.journal.recent_rejections(60),
+            "rejection_counts": self.journal.rejection_counts_by_rule(),
+            "proof_trade": self.journal.get_kv("proof_trade"),
             "agents": self.agent_status,
             "scan": self.scan_rows,
             "charts": charts,
@@ -240,13 +250,13 @@ class Engine:
         self._reset_day_if_needed()
         self._persist_risk()
         try:
-            await self.rest.ping()
+            await self.market.ping()
             self.demo_ok = True
             self.market_ok = True
         except Exception as exc:  # noqa: BLE001
             self.demo_ok = False
             self.market_ok = False
-            label = "Données publiques Binance injoignables" if self.paper else "API démo injoignable"
+            label = "Données publiques Binance injoignables"
             self.last_error = f"{label}: {exc}"
             log.error(self.last_error)
             await self.telegram.send(f"SONFACK SFK — erreur: {self.last_error}")
@@ -265,15 +275,11 @@ class Engine:
                         f"{low}@bookTicker",
                     ]
                 )
-                if self.paper:
-                    streams.append(f"{low}@aggTrade")
+                streams.append(f"{low}@aggTrade")
             self.streams.set_streams(streams)
             await self.streams.start()
-        elif self.paper:
-            self._bg.append(asyncio.create_task(self._retry_public_market()))
         else:
-            # Hôte géo-restreint : affichage seulement, jamais d'ordre hors démo.
-            self._bg.append(asyncio.create_task(self._preview_poll()))
+            self._bg.append(asyncio.create_task(self._retry_public_market()))
         if (not self.paper) and self.keys_present:
             try:
                 await self.ws_api.connect()
@@ -297,13 +303,15 @@ class Engine:
             await self.userstream.stop()
         if not self.paper:
             await self.ws_api.close()
-        await self.rest.close()
+        await self.market.close()
+        if self.rest is not self.market:
+            await self.rest.close()
 
     async def _retry_public_market(self) -> None:
-        while self.paper and not self.market_ok:
+        while not self.market_ok:
             await asyncio.sleep(5)
             try:
-                await self.rest.ping()
+                await self.market.ping()
                 self.market_ok = True
                 self.demo_ok = True
                 self.last_error = ""
@@ -342,13 +350,49 @@ class Engine:
         self._note("reprise", {"msg": "Achats réactivés"})
 
     async def proof_trade(self, symbol: str = "DOGEUSDT") -> dict[str, Any]:
-        """Trade de preuve unique, hors stats stratégie, même chemin d'ordre/sortie."""
-        if not self.keys_present:
-            raise RuntimeError("Clés API démo manquantes")
+        """Achat puis vente TEST. En papier : 20 USDT sur le carnet réel. Compte démo : seulement avec clés."""
+        if not self.paper and not self.keys_present:
+            raise RuntimeError("Clés API démo absentes : preuve démo refusée, aucun ordre envoyé")
         if symbol in self.positions:
             raise RuntimeError("Position déjà ouverte")
-        result = await self._buy(symbol, quote=PROOF_TRADE_QUOTE_USDT, proof=True)
-        return result
+        if symbol not in self.markets and symbol not in self.symbols:
+            raise RuntimeError(f"{symbol}: paire absente du marché suivi")
+        started = _now_ms()
+        quote = PROOF_TRADE_QUOTE_USDT if self.paper else DEMO_PROOF_TRADE_QUOTE_USDT
+        buy = await self._buy(symbol, quote=quote, proof=True, setup="PREUVE")
+        pos = self.positions.get(symbol)
+        buy_order_id = pos.order_id if pos else None
+        buy_fills = (buy.get("buy") or {}).get("fills") if isinstance(buy.get("buy"), dict) else buy.get("buy")
+        sell_reason = "preuve papier : vente test sur carnet réel" if self.paper else "preuve démo : vente test"
+        await self._market_sell(symbol, sell_reason)
+        closed = None
+        for row in self.journal.recent_trades(10):
+            if row.get("symbol") == symbol and row.get("proof"):
+                closed = row
+                break
+        proof = {
+            "ok": closed is not None and closed.get("status") == "CLOSED",
+            "mode": "PAPER" if self.paper else "DEMO_ACCOUNT",
+            "market_data": "binance-public",
+            "quote_usdt": quote,
+            "symbol": symbol,
+            "started_ms": started,
+            "finished_ms": _now_ms(),
+            "buy_order_id": buy_order_id or (closed or {}).get("buy_order_id"),
+            "sell_order_id": (closed or {}).get("sell_order_id"),
+            "buy_fills": buy_fills,
+            "entry_price": (closed or {}).get("entry_price"),
+            "exit_price": (closed or {}).get("exit_price"),
+            "qty": (closed or {}).get("qty"),
+            "fees": (closed or {}).get("fees"),
+            "opened_ms": (closed or {}).get("opened_ms"),
+            "closed_ms": (closed or {}).get("closed_ms"),
+            "pnl_net": (closed or {}).get("pnl_net"),
+            "trade": closed,
+        }
+        self.journal.set_kv("proof_trade", proof)
+        self.journal.log_event("preuve", proof)
+        return proof
 
     async def _public_get(self, path: str, params: dict | None = None):
         """Données publiques Binance pour l'affichage si la démo est géo-bloquée."""
@@ -365,7 +409,7 @@ class Engine:
 
     async def _refresh_universe(self) -> None:
         try:
-            info = await self.rest.exchange_info() if self.demo_ok else await self._public_get("/v3/exchangeInfo")
+            info = await self.market.exchange_info() if self.market_ok else await self._public_get("/v3/exchangeInfo")
         except Exception as exc:  # noqa: BLE001
             self.last_error = str(exc)
             data = load_meme_list()
@@ -396,38 +440,29 @@ class Engine:
         async def load(symbol: str) -> None:
             async with sem:
                 try:
-                    if self.demo_ok:
-                        m1 = await self.rest.klines(symbol, "1m", 200)
-                        m5 = await self.rest.klines(symbol, "5m", 120)
-                        m15 = await self.rest.klines(symbol, "15m", 120)
-                        t24 = await self.rest.ticker_24h(symbol)
-                        depth = await self.rest.depth(symbol, 50)
-                        book = await self.rest.book_ticker(symbol)
-                    else:
-                        from sonfack_sfk.binance.rest import _parse_kline
-
-                        raw_m1 = await self._public_get("/v3/klines", {"symbol": symbol, "interval": "1m", "limit": 200})
-                        raw_m5 = await self._public_get("/v3/klines", {"symbol": symbol, "interval": "5m", "limit": 120})
-                        raw_m15 = await self._public_get("/v3/klines", {"symbol": symbol, "interval": "15m", "limit": 120})
-                        m1 = [_parse_kline(r) for r in raw_m1]
-                        m5 = [_parse_kline(r) for r in raw_m5]
-                        m15 = [_parse_kline(r) for r in raw_m15]
-                        t24 = await self._public_get("/v3/ticker/24hr", {"symbol": symbol})
-                        depth = await self._public_get("/v3/depth", {"symbol": symbol, "limit": 50})
-                        book = await self._public_get("/v3/ticker/bookTicker", {"symbol": symbol})
+                    m1 = await self.market.klines(symbol, "1m", KLINE_BOOTSTRAP)
+                    m5 = await self.market.klines(symbol, "5m", KLINE_BOOTSTRAP)
+                    m15 = await self.market.klines(symbol, "15m", KLINE_BOOTSTRAP)
+                    t24 = await self.market.ticker_24h(symbol)
+                    depth = await self.market.depth(symbol, 50)
+                    book = await self.market.book_ticker(symbol)
                 except Exception as exc:  # noqa: BLE001
                     log.warning("Historique %s: %s", symbol, exc)
                     return
                 snap = self.markets.setdefault(
                     symbol, MarketSnapshot(symbol=symbol, last_price=0.0, last_event_ms=0)
                 )
-                snap.candles_m1 = m1
-                snap.candles_m5 = m5
-                snap.candles_m15 = m15
-                snap.last_price = m1[-1].close if m1 else 0.0
+                snap.candles_m1 = merge_series(snap.candles_m1, m1)
+                snap.candles_m5 = merge_series(snap.candles_m5, m5)
+                snap.candles_m15 = merge_series(snap.candles_m15, m15)
+                closed_m1 = closed_only(snap.candles_m1)
+                seen = self._closed_m1.setdefault(symbol, set())
+                for candle in closed_m1:
+                    seen.add(candle.open_time)
+                snap.last_price = snap.candles_m1[-1].close if snap.candles_m1 else 0.0
                 snap.last_event_ms = _now_ms()
                 snap.quote_volume_24h = float(t24.get("quoteVolume", 0.0))
-                snap.price_15m_ago = m1[-16].close if len(m1) >= 16 else None
+                snap.price_15m_ago = closed_m1[-16].close if len(closed_m1) >= 16 else None
                 snap.asks = [(float(p), float(q)) for p, q in depth.get("asks", [])]
                 snap.book = BookTop(
                     bid=float(book["bidPrice"]),
@@ -558,17 +593,17 @@ class Engine:
                 return
             interval = k["i"]
             series = {"1m": snap.candles_m1, "5m": snap.candles_m5, "15m": snap.candles_m15}[interval]
-            if series and series[-1].open_time == candle.open_time:
-                series[-1] = candle
-            else:
-                series.append(candle)
-                if len(series) > 300:
-                    del series[:-300]
+            upsert_candle(series, candle)
             snap.last_price = candle.close
             snap.last_event_ms = now
             if interval == "1m" and candle.closed:
-                if len(snap.candles_m1) >= 16:
-                    snap.price_15m_ago = snap.candles_m1[-16].close
+                seen = self._closed_m1.setdefault(symbol, set())
+                if candle.open_time in seen:
+                    return
+                seen.add(candle.open_time)
+                closed_m1 = closed_only(snap.candles_m1)
+                if len(closed_m1) >= 16:
+                    snap.price_15m_ago = closed_m1[-16].close
                 asyncio.create_task(self._on_m1_close(symbol, candle))
         elif event == "bookTicker" or ("b" in data and "a" in data and "s" in data):
             symbol = data["s"]
@@ -630,6 +665,24 @@ class Engine:
                 if status == "FILLED":
                     await self._finalize_exit(symbol, last_price or pos.entry_price, "exécution OCO/marché")
 
+    def _log_refusal(self, symbol: str, verdict) -> None:
+        self.journal.log_rejection(
+            symbol,
+            verdict.agent,
+            verdict.reason,
+            rule=getattr(verdict, "rule", "") or "",
+            value=getattr(verdict, "value", "") or "",
+            threshold=getattr(verdict, "threshold", "") or "",
+        )
+
+    def _sync_wait_state(self, symbol: str, fib) -> None:
+        current = self.coins.get(symbol)
+        if current == SIGNAL:
+            self.coins.move(symbol, ATTENTE_H)
+            current = ATTENTE_H
+        if fib.confirmed and current == ATTENTE_H:
+            self.coins.move(symbol, ATTENTE_REPLI)
+
     async def _on_m1_close(self, symbol: str, candle: Candle) -> None:
         t0 = time.perf_counter()
         self._pulse("scout", "scan", f"Scan {symbol}")
@@ -646,12 +699,13 @@ class Engine:
                 created_ms=_now_ms(),
             )
             self._note("signal", {"symbol": symbol, "ratio": ratio, "reason": verdict.reason, "etat": SIGNAL})
+            self.coins.move(symbol, ATTENTE_H)
 
         # Le coin qui vient de clôturer est suivi tout de suite. Les autres coins
         # signalés restent suivis sur leurs propres ticks.
         current = self.pending_signals.get(symbol)
         if current is not None:
-            await self._try_entry(current, t0)
+            await self._try_entry(current, t0, allow_entry=True)
 
         # Sorties
         for pos_symbol in list(self.positions):
@@ -660,39 +714,58 @@ class Engine:
         self.last_latency_ms = (time.perf_counter() - t0) * 1000.0
         self.last_decision_ms = _now_ms()
 
-    async def _try_entry(self, signal: Signal, t0: float, record_rejection: bool = True) -> None:
+    async def _try_entry(
+        self,
+        signal: Signal,
+        t0: float,
+        record_rejection: bool = True,
+        allow_entry: bool = True,
+    ) -> None:
         symbol = signal.symbol
         snap = self.markets[symbol]
-        closed = [c for c in snap.candles_m1 if c.closed]
+        closed = closed_only(snap.candles_m1)
         after = 0
         for c in closed:
             if c.open_time > signal.candle.open_time:
                 after += 1
         signal.candles_waited = after
         if after == 0:
+            if self.coins.get(symbol) == SIGNAL:
+                self.coins.move(symbol, ATTENTE_H)
             return
-        if self.coins.get(symbol) == SIGNAL:
-            self.coins.move(symbol, ATTENTE_REPLI)
         fib = compute_fib(signal, snap.candles_m1, live_price=snap.last_price)
+        self._sync_wait_state(symbol, fib)
         if tracking_done(signal, snap.candles_m1, live_price=snap.last_price):
             self.pending_signals.pop(symbol, None)
-            if self.coins.get(symbol) in (SIGNAL, ATTENTE_REPLI, ENTREE):
+            if self.coins.get(symbol) in (SIGNAL, ATTENTE_H, ATTENTE_REPLI, ENTREE):
                 self.coins.move(symbol, ANNULE)
-            self.journal.log_rejection(symbol, "FIBONACCI", fib.reason or "repli annulé")
+            self.journal.log_rejection(
+                symbol,
+                "FIBONACCI",
+                fib.reason or "repli annulé",
+                rule=fib.rule,
+                value=fib.value,
+                threshold=fib.threshold,
+            )
             return
 
         self._pulse("fibonacci", "travail", f"Fibonacci {symbol}")
+        # ENTRÉE seulement sur bougie M1 clôturée. Les ticks servent à l'annulation sous 78,6 %.
+        if not allow_entry:
+            return
         v_fib = fibonacci(signal, snap.candles_m1, live_price=snap.last_price)
-        if fib.cancelled and record_rejection and not getattr(signal, "_cancel_logged", False):
-            signal._cancel_logged = True
-            self.journal.log_rejection(symbol, "FIBONACCI", fib.reason)
         if not v_fib.yes:
             if self.coins.get(symbol) == ENTREE:
                 self.coins.move(symbol, ATTENTE_REPLI)
-            elif self.coins.get(symbol) == SIGNAL:
-                self.coins.move(symbol, ATTENTE_REPLI)
             return
+        if fib.entry_close is not None:
+            signal.entry_close = fib.entry_close
+        elif closed:
+            signal.entry_close = closed[-1].close
         if self.coins.get(symbol) == ATTENTE_REPLI:
+            self.coins.move(symbol, ENTREE)
+        elif self.coins.get(symbol) == ATTENTE_H:
+            self.coins.move(symbol, ATTENTE_REPLI)
             self.coins.move(symbol, ENTREE)
 
         # Âge mesuré avant tout appel réseau : une donnée de plus de 3 s interdit l'achat.
@@ -703,14 +776,21 @@ class Engine:
         try:
             fresh_depth = (_now_ms() - self._depth_ms.get(symbol, 0)) < 1000 and snap.asks
             if not fresh_depth:
-                depth = await self.rest.depth(symbol, 50)
+                depth = await self.market.depth(symbol, 50)
                 snap.asks = [(float(p), float(q)) for p, q in depth.get("asks", [])]
-                t24 = await self.rest.ticker_24h(symbol)
+                t24 = await self.market.ticker_24h(symbol)
                 snap.quote_volume_24h = float(t24.get("quoteVolume", snap.quote_volume_24h))
                 self._depth_ms[symbol] = _now_ms()
         except Exception as exc:  # noqa: BLE001
             if record_rejection:
-                self.journal.log_rejection(symbol, "FILTRE", f"carnet indisponible: {exc}")
+                self.journal.log_rejection(
+                    symbol,
+                    "FILTRE",
+                    f"carnet indisponible: {exc}",
+                    rule="carnet",
+                    value=str(exc),
+                    threshold="disponible",
+                )
             return
 
         exchange_free = await self._exchange_usdt_free()
@@ -760,13 +840,19 @@ class Engine:
             data_age_seconds=age,
             buys_halted=self.buys_halted,
             decision_latency_ms=latency,
+            entry_close=signal.entry_close,
+            last_price=snap.last_price,
         )
         self._pulse("maitre", "oui" if v_maitre.yes else "refus", v_maitre.reason)
         if not v_maitre.yes:
             if record_rejection:
                 for v in (v_filtre, v_marche, v_tendance, v_fib, v_risque, v_maitre):
                     if not v.yes:
-                        self.journal.log_rejection(symbol, v.agent, v.reason)
+                        self._log_refusal(symbol, v)
+            if v_maitre.rule == "prix > 0,3 % au-dessus de la clôture d'entrée":
+                self.pending_signals.pop(symbol, None)
+                if self.coins.get(symbol) in (SIGNAL, ATTENTE_H, ATTENTE_REPLI, ENTREE):
+                    self.coins.move(symbol, ANNULE)
             return
         try:
             signal.setup = "FIB"
@@ -774,7 +860,14 @@ class Engine:
             await self._buy(symbol, quote=POSITION_SIZE_USDT, proof=False, setup="FIB")
         except Exception as exc:  # noqa: BLE001
             signal.bought = False
-            self.journal.log_rejection(symbol, "MAÎTRE", f"achat non exécuté: {exc}")
+            self.journal.log_rejection(
+                symbol,
+                "MAÎTRE",
+                f"achat non exécuté: {exc}",
+                rule="achat marché",
+                value=str(exc),
+                threshold="exécuté",
+            )
             self.last_error = str(exc)
             return
         self.pending_signals.pop(symbol, None)
@@ -793,7 +886,7 @@ class Engine:
         signal._last_track_ms = now
         self._track_busy.add(symbol)
         try:
-            await self._try_entry(signal, time.perf_counter(), record_rejection=False)
+            await self._try_entry(signal, time.perf_counter(), record_rejection=False, allow_entry=False)
         finally:
             self._track_busy.discard(symbol)
 
@@ -882,7 +975,7 @@ class Engine:
             self.pending_buys.discard(symbol)
 
     async def _paper_buy(self, symbol: str, quote: float, proof: bool, setup: str = "") -> dict[str, Any]:
-        depth = await self.rest.depth(symbol, 100)
+        depth = await self.market.depth(symbol, 100)
         asks = depth.get("asks") or []
         if not asks:
             raise PaperFillError("carnet asks vide, aucun prix inventé")
@@ -895,7 +988,7 @@ class Engine:
             min_notional=float(filt.get("min_notional", 5.0)),
         )
         order_id = self._next_paper_id()
-        if not proof:
+        if (not proof) or self.paper:
             self.bot_cash -= fill["quote"] + fill["fee"]
             self.bot_cash = max(0.0, self.bot_cash)
             self._persist_risk()
@@ -1124,7 +1217,7 @@ class Engine:
         if not pos:
             return
         try:
-            depth = await self.rest.depth(symbol, 100)
+            depth = await self.market.depth(symbol, 100)
             bids = depth.get("bids") or []
             if not bids:
                 raise PaperFillError("carnet bids vide, aucun prix inventé")
@@ -1175,8 +1268,9 @@ class Engine:
         sell_fee = quote * FEE_RATE
         fees = pos.entry_fee + sell_fee
         pnl = quote - pos.entry_quote - fees
-        if not pos.proof:
+        if (not pos.proof) or self.paper:
             self.bot_cash += quote - sell_fee
+        if not pos.proof:
             self.daily_pnl += pnl
             self.consecutive_losses, pause_until, stopped, alert = pause_after_close(
                 pnl_net=pnl,
@@ -1357,7 +1451,7 @@ class Engine:
         """Marché affiché : position, puis ENTRÉE, repli, signal, sinon le scan en tête."""
         for symbol in self.positions:
             return symbol, EN_POSITION
-        ranked = {ENTREE: 0, ATTENTE_REPLI: 1, SIGNAL: 2}
+        ranked = {ENTREE: 0, ATTENTE_REPLI: 1, ATTENTE_H: 2, SIGNAL: 3}
         best = ""
         best_rank = 9
         for row in self.coins.rows():

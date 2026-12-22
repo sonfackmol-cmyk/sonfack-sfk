@@ -1,0 +1,379 @@
+{
+  "strategie": "repli Fibonacci V3",
+  "fin": "2026-12-21",
+  "frais": "0,1 % par ordre",
+  "glissement": "0,05 %",
+  "note_carnet": "Le spread et la profondeur ne sont pas dans les klines historiques. Le backtest ne peut donc pas appliquer ces deux contrôles FILTRE. Il passe un carnet neutre documenté : spread 0,02 % et 4 000 USDT à la vente. Ces deux contrôles restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT. Le contrôle Maître +0,3 % compare le prix de décision à la clôture d'entrée ; sur klines, la décision a lieu à cette clôture, donc l'écart est nul.",
+  "periodes": {
+    "1_mois": {
+      "periode": "1 mois 2026-11-21 → 2026-12-21 (archives data.binance.vision, klines mainnet)",
+      "strategie": "repli Fibonacci V3",
+      "zone": "38,2–61,8 %",
+      "glissement": "0,05 %",
+      "note_demo": "La démo Binance n'a pas l'historique demandé. Backtest sur klines publiques mainnet.",
+      "note_carnet": "Le spread et la profondeur ne sont pas dans les klines historiques. Le backtest ne peut donc pas appliquer ces deux contrôles FILTRE. Il passe un carnet neutre documenté : spread 0,02 % et 4 000 USDT à la vente. Ces deux contrôles restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT. Le contrôle Maître +0,3 % compare le prix de décision à la clôture d'entrée ; sur klines, la décision a lieu à cette clôture, donc l'écart est nul.",
+      "frais": "0,1 % par ordre",
+      "jours": 31.0,
+      "trades": 143,
+      "trades_par_jour": 4.613,
+      "win_rate_pct": 22.38,
+      "pnl_net_usdt": -12.8835,
+      "max_drawdown_pct": 12.92,
+      "profit_factor": 0.345,
+      "gate": {
+        "gain_net_positif": false,
+        "profit_factor_sup_1_2": false,
+        "baisse_max_sous_10": false,
+        "passe": false
+      },
+      "sorties": {
+        "SL": {
+          "trades": 28,
+          "pnl_net_usdt": -9.7779
+        },
+        "SL_SUIVI": {
+          "trades": 7,
+          "pnl_net_usdt": 0.0692
+        },
+        "TIMEOUT_15M": {
+          "trades": 97,
+          "pnl_net_usdt": -8.5505
+        },
+        "TP": {
+          "trades": 11,
+          "pnl_net_usdt": 5.3756
+        }
+      },
+      "equity_finale": 87.1165,
+      "rejets_par_agent": {
+        "SCOUT_SIGNAUX": 37168,
+        "FIBONACCI": 23747,
+        "MARCHÉ": 17,
+        "TENDANCE": 927,
+        "MAÎTRE": 1953,
+        "FILTRE": 1652,
+        "RISQUE": 172
+      },
+      "par_setup": {
+        "FIB": {
+          "trades": 143,
+          "wins": 32,
+          "pnl_net_usdt": -12.8835,
+          "win_rate_pct": 22.38
+        }
+      },
+      "symboles": [
+        "DOGEUSDT",
+        "SHIBUSDT",
+        "PEPEUSDT",
+        "FLOKIUSDT",
+        "BONKUSDT",
+        "WIFUSDT",
+        "MEMEUSDT",
+        "BOMEUSDT",
+        "NEIROUSDT",
+        "TURBOUSDT",
+        "PEOPLEUSDT",
+        "1000SATSUSDT",
+        "1000CHEEMSUSDT",
+        "1MBABYDOGEUSDT",
+        "1000CATUSDT",
+        "PENGUUSDT",
+        "TRUMPUSDT",
+        "DOGSUSDT",
+        "HMSTRUSDT",
+        "NOTUSDT",
+        "BANANAS31USDT",
+        "BROCCOLI714USDT",
+        "MUBARAKUSDT",
+        "TSTUSDT",
+        "ORDIUSDT",
+        "ACTUSDT"
+      ]
+    },
+    "2_mois": {
+      "periode": "2 mois 2026-10-21 → 2026-12-21 (archives data.binance.vision, klines mainnet)",
+      "strategie": "repli Fibonacci V3",
+      "zone": "38,2–61,8 %",
+      "glissement": "0,05 %",
+      "note_demo": "La démo Binance n'a pas l'historique demandé. Backtest sur klines publiques mainnet.",
+      "note_carnet": "Le spread et la profondeur ne sont pas dans les klines historiques. Le backtest ne peut donc pas appliquer ces deux contrôles FILTRE. Il passe un carnet neutre documenté : spread 0,02 % et 4 000 USDT à la vente. Ces deux contrôles restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT. Le contrôle Maître +0,3 % compare le prix de décision à la clôture d'entrée ; sur klines, la décision a lieu à cette clôture, donc l'écart est nul.",
+      "frais": "0,1 % par ordre",
+      "jours": 62.0,
+      "trades": 212,
+      "trades_par_jour": 3.419,
+      "win_rate_pct": 23.11,
+      "pnl_net_usdt": -19.8559,
+      "max_drawdown_pct": 19.92,
+      "profit_factor": 0.324,
+      "gate": {
+        "gain_net_positif": false,
+        "profit_factor_sup_1_2": false,
+        "baisse_max_sous_10": false,
+        "passe": false
+      },
+      "sorties": {
+        "SL": {
+          "trades": 41,
+          "pnl_net_usdt": -14.3176
+        },
+        "SL_SUIVI": {
+          "trades": 10,
+          "pnl_net_usdt": 0.0989
+        },
+        "TIMEOUT_15M": {
+          "trades": 147,
+          "pnl_net_usdt": -12.4788
+        },
+        "TP": {
+          "trades": 14,
+          "pnl_net_usdt": 6.8417
+        }
+      },
+      "equity_finale": 80.1441,
+      "rejets_par_agent": {
+        "SCOUT_SIGNAUX": 74151,
+        "FIBONACCI": 47738,
+        "FILTRE": 2621,
+        "MAÎTRE": 3042,
+        "TENDANCE": 1403,
+        "RISQUE": 215,
+        "MARCHÉ": 19
+      },
+      "par_setup": {
+        "FIB": {
+          "trades": 212,
+          "wins": 49,
+          "pnl_net_usdt": -19.8559,
+          "win_rate_pct": 23.11
+        }
+      },
+      "symboles": [
+        "DOGEUSDT",
+        "SHIBUSDT",
+        "PEPEUSDT",
+        "FLOKIUSDT",
+        "BONKUSDT",
+        "WIFUSDT",
+        "MEMEUSDT",
+        "BOMEUSDT",
+        "NEIROUSDT",
+        "TURBOUSDT",
+        "PEOPLEUSDT",
+        "1000SATSUSDT",
+        "1000CHEEMSUSDT",
+        "1MBABYDOGEUSDT",
+        "1000CATUSDT",
+        "PENGUUSDT",
+        "TRUMPUSDT",
+        "DOGSUSDT",
+        "HMSTRUSDT",
+        "NOTUSDT",
+        "BANANAS31USDT",
+        "BROCCOLI714USDT",
+        "MUBARAKUSDT",
+        "TSTUSDT",
+        "ORDIUSDT",
+        "ACTUSDT"
+      ]
+    },
+    "3_mois": {
+      "periode": "3 mois 2026-09-21 → 2026-12-21 (archives data.binance.vision, klines mainnet)",
+      "strategie": "repli Fibonacci V3",
+      "zone": "38,2–61,8 %",
+      "glissement": "0,05 %",
+      "note_demo": "La démo Binance n'a pas l'historique demandé. Backtest sur klines publiques mainnet.",
+      "note_carnet": "Le spread et la profondeur ne sont pas dans les klines historiques. Le backtest ne peut donc pas appliquer ces deux contrôles FILTRE. Il passe un carnet neutre documenté : spread 0,02 % et 4 000 USDT à la vente. Ces deux contrôles restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT. Le contrôle Maître +0,3 % compare le prix de décision à la clôture d'entrée ; sur klines, la décision a lieu à cette clôture, donc l'écart est nul.",
+      "frais": "0,1 % par ordre",
+      "jours": 92.0,
+      "trades": 415,
+      "trades_par_jour": 4.511,
+      "win_rate_pct": 29.88,
+      "pnl_net_usdt": -32.7304,
+      "max_drawdown_pct": 32.77,
+      "profit_factor": 0.4,
+      "gate": {
+        "gain_net_positif": false,
+        "profit_factor_sup_1_2": false,
+        "baisse_max_sous_10": false,
+        "passe": false
+      },
+      "sorties": {
+        "SL": {
+          "trades": 81,
+          "pnl_net_usdt": -28.2861
+        },
+        "SL_SUIVI": {
+          "trades": 26,
+          "pnl_net_usdt": 0.2571
+        },
+        "TIMEOUT_15M": {
+          "trades": 282,
+          "pnl_net_usdt": -17.4075
+        },
+        "TP": {
+          "trades": 26,
+          "pnl_net_usdt": 12.706
+        }
+      },
+      "equity_finale": 67.2696,
+      "rejets_par_agent": {
+        "SCOUT_SIGNAUX": 112523,
+        "FIBONACCI": 71990,
+        "FILTRE": 3557,
+        "MAÎTRE": 4319,
+        "TENDANCE": 1962,
+        "RISQUE": 381,
+        "MARCHÉ": 40
+      },
+      "par_setup": {
+        "FIB": {
+          "trades": 415,
+          "wins": 124,
+          "pnl_net_usdt": -32.7304,
+          "win_rate_pct": 29.88
+        }
+      },
+      "symboles": [
+        "DOGEUSDT",
+        "SHIBUSDT",
+        "PEPEUSDT",
+        "FLOKIUSDT",
+        "BONKUSDT",
+        "WIFUSDT",
+        "MEMEUSDT",
+        "BOMEUSDT",
+        "NEIROUSDT",
+        "TURBOUSDT",
+        "PEOPLEUSDT",
+        "1000SATSUSDT",
+        "1000CHEEMSUSDT",
+        "1MBABYDOGEUSDT",
+        "1000CATUSDT",
+        "PENGUUSDT",
+        "TRUMPUSDT",
+        "DOGSUSDT",
+        "HMSTRUSDT",
+        "NOTUSDT",
+        "BANANAS31USDT",
+        "BROCCOLI714USDT",
+        "MUBARAKUSDT",
+        "TSTUSDT",
+        "ORDIUSDT",
+        "ACTUSDT"
+      ]
+    },
+    "6_mois": {
+      "periode": "6 mois 2026-06-21 → 2026-12-21 (archives data.binance.vision, klines mainnet)",
+      "strategie": "repli Fibonacci V3",
+      "zone": "38,2–61,8 %",
+      "glissement": "0,05 %",
+      "note_demo": "La démo Binance n'a pas l'historique demandé. Backtest sur klines publiques mainnet.",
+      "note_carnet": "Le spread et la profondeur ne sont pas dans les klines historiques. Le backtest ne peut donc pas appliquer ces deux contrôles FILTRE. Il passe un carnet neutre documenté : spread 0,02 % et 4 000 USDT à la vente. Ces deux contrôles restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT. Le contrôle Maître +0,3 % compare le prix de décision à la clôture d'entrée ; sur klines, la décision a lieu à cette clôture, donc l'écart est nul.",
+      "frais": "0,1 % par ordre",
+      "jours": 184.0,
+      "trades": 956,
+      "trades_par_jour": 5.196,
+      "win_rate_pct": 32.11,
+      "pnl_net_usdt": -80.1087,
+      "max_drawdown_pct": 80.13,
+      "profit_factor": 0.425,
+      "gate": {
+        "gain_net_positif": false,
+        "profit_factor_sup_1_2": false,
+        "baisse_max_sous_10": false,
+        "passe": false
+      },
+      "sorties": {
+        "SL": {
+          "trades": 255,
+          "pnl_net_usdt": -89.0487
+        },
+        "SL_SUIVI": {
+          "trades": 64,
+          "pnl_net_usdt": 0.633
+        },
+        "TIMEOUT_15M": {
+          "trades": 563,
+          "pnl_net_usdt": -27.8561
+        },
+        "TP": {
+          "trades": 74,
+          "pnl_net_usdt": 36.1631
+        }
+      },
+      "equity_finale": 19.8913,
+      "rejets_par_agent": {
+        "SCOUT_SIGNAUX": 230817,
+        "FIBONACCI": 146174,
+        "FILTRE": 8766,
+        "MAÎTRE": 10663,
+        "TENDANCE": 3777,
+        "RISQUE": 1414,
+        "MARCHÉ": 58
+      },
+      "par_setup": {
+        "FIB": {
+          "trades": 956,
+          "wins": 307,
+          "pnl_net_usdt": -80.1087,
+          "win_rate_pct": 32.11
+        }
+      },
+      "symboles": [
+        "DOGEUSDT",
+        "SHIBUSDT",
+        "PEPEUSDT",
+        "FLOKIUSDT",
+        "BONKUSDT",
+        "WIFUSDT",
+        "MEMEUSDT",
+        "BOMEUSDT",
+        "NEIROUSDT",
+        "TURBOUSDT",
+        "PEOPLEUSDT",
+        "1000SATSUSDT",
+        "1000CHEEMSUSDT",
+        "1MBABYDOGEUSDT",
+        "1000CATUSDT",
+        "PENGUUSDT",
+        "TRUMPUSDT",
+        "DOGSUSDT",
+        "HMSTRUSDT",
+        "NOTUSDT",
+        "BANANAS31USDT",
+        "BROCCOLI714USDT",
+        "MUBARAKUSDT",
+        "TSTUSDT",
+        "ORDIUSDT",
+        "ACTUSDT"
+      ]
+    }
+  },
+  "gates": {
+    "1_mois": {
+      "gain_net_positif": false,
+      "profit_factor_sup_1_2": false,
+      "baisse_max_sous_10": false,
+      "passe": false
+    },
+    "2_mois": {
+      "gain_net_positif": false,
+      "profit_factor_sup_1_2": false,
+      "baisse_max_sous_10": false,
+      "passe": false
+    },
+    "3_mois": {
+      "gain_net_positif": false,
+      "profit_factor_sup_1_2": false,
+      "baisse_max_sous_10": false,
+      "passe": false
+    },
+    "6_mois": {
+      "gain_net_positif": false,
+      "profit_factor_sup_1_2": false,
+      "baisse_max_sous_10": false,
+      "passe": false
+    }
+  }
+}

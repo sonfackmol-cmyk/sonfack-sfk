@@ -1,6 +1,6 @@
 # SONFACK SFK
 
-Bot de scalping meme coins. Déploiement par défaut : **MODE DÉMO VIRTUEL – 100 USDT**, données Binance publiques, solde virtuel dans Postgres. Le compte démo Binance reste disponible avec `EXECUTION_MODE=DEMO_ACCOUNT`. Le réel est verrouillé.
+Bot de scalping meme coins, stratégie unique Fibonacci V3. Défaut : **MODE DÉMO VIRTUEL – 100 USDT**, fills papier sur le carnet réel Binance. Le compte Spot DEMO n'envoie des ordres que si `EXECUTION_MODE=DEMO_ACCOUNT` et si les clés démo sont présentes. Les données de marché restent publiques et réelles. Le réel est verrouillé.
 
 Voir [GUIDE.md](GUIDE.md) pour le guide simple en français, l'iPhone, Windows et le déploiement Render Francfort.
 

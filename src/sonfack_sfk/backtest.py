@@ -1,4 +1,4 @@
-"""Backtest 6 mois avec les mêmes modules d'agents, frais 0,1 % par ordre et glissement 0,05 %.
+"""Backtest Fibonacci V3 avec les mêmes modules d'agents, frais 0,1 % par ordre et glissement 0,05 %.
 
 Les archives data.binance.vision fournissent les bougies, pas le carnet
 historique. Les contrôles spread et profondeur du FILTRE sont donc
@@ -25,7 +25,6 @@ from sonfack_sfk.agents.scout import evaluate as scout_eval, volume_ratio
 from sonfack_sfk.agents.fibonacci import evaluate as fib_eval, tracking_done
 from sonfack_sfk.agents.sortie import sl_price, tp_price, trailed_sl_price
 from sonfack_sfk.agents.tendance import evaluate as tendance_eval
-import os
 
 from sonfack_sfk.config import (
     BACKTEST_SLIPPAGE,
@@ -162,25 +161,6 @@ def run_backtest(
     start_ms: Optional[int] = None,
     end_ms: Optional[int] = None,
     label: str = "6 mois",
-    zone: str = "V1",
-) -> dict:
-    previous_zone = os.environ.get("FIB_ZONE")
-    os.environ["FIB_ZONE"] = zone
-    try:
-        return _run_backtest(symbols, start_ms, end_ms, label, zone)
-    finally:
-        if previous_zone is None:
-            os.environ.pop("FIB_ZONE", None)
-        else:
-            os.environ["FIB_ZONE"] = previous_zone
-
-
-def _run_backtest(
-    symbols: Optional[list[str]],
-    start_ms: Optional[int],
-    end_ms: Optional[int],
-    label: str,
-    zone: str,
 ) -> dict:
     meme = json.loads((ROOT / "data" / "meme_coins.json").read_text())["symbols"]
     symbols = symbols or meme
@@ -193,7 +173,7 @@ def _run_backtest(
 
     idx_m1 = {s: {c.open_time: i for i, c in enumerate(series_m1[s])} for s in symbols}
     times = sorted({c.open_time for s in symbols for c in series_m1[s]})
-    print(f"backtest: {len(symbols)} paires, {len(times)} horodatages M1, zone {zone}", flush=True)
+    print(f"backtest: {len(symbols)} paires, {len(times)} horodatages M1, Fibonacci V3", flush=True)
     # fenêtre 6 mois déjà dans les fichiers téléchargés
 
     cash = BOT_CAPITAL_USDT
@@ -216,6 +196,8 @@ def _run_backtest(
         return ptr
 
     for step, t in enumerate(times):
+        if start_ms is not None and t < start_ms:
+            continue
         if end_ms is not None and t >= end_ms:
             break
         if step and step % 20000 == 0:
@@ -324,7 +306,7 @@ def _run_backtest(
             i = idx_m1[symbol].get(t)
             if i is None:
                 continue
-            window = series_m1[symbol][max(0, i - 120) : i + 1]
+            window = series_m1[symbol][max(0, i - 200) : i + 1]
             after = 0
             for c in window:
                 if c.open_time > signal.candle.open_time:
@@ -340,6 +322,7 @@ def _run_backtest(
                 continue
 
             candle = series_m1[symbol][i]
+            signal.entry_close = candle.close
             # volume 24h = somme quote_volume des 1440 dernières M1
             start = max(0, i - 1439)
             qv = sum(c.quote_volume or c.volume * c.close for c in series_m1[symbol][start : i + 1])
@@ -371,8 +354,8 @@ def _run_backtest(
             m15_ptr[symbol] = closed_until(series_m15[symbol], m15_ptr[symbol], t + 60_000)
             v_tendance = tendance_eval(
                 symbol,
-                series_m5[symbol][max(0, m5_ptr[symbol] - 80) : m5_ptr[symbol] + 1],
-                series_m15[symbol][max(0, m15_ptr[symbol] - 80) : m15_ptr[symbol] + 1],
+                series_m5[symbol][max(0, m5_ptr[symbol] - 200) : m5_ptr[symbol] + 1],
+                series_m15[symbol][max(0, m15_ptr[symbol] - 200) : m15_ptr[symbol] + 1],
                 candle.close,
             )
             v_risque = risque_eval(
@@ -403,8 +386,14 @@ def _run_backtest(
                 data_age_seconds=0.0,
                 buys_halted=stopped or target,
                 decision_latency_ms=0.0,
+                entry_close=signal.entry_close,
+                last_price=candle.close,
             )
             if not v_maitre.yes:
+                if v_maitre.rule == "prix > 0,3 % au-dessus de la clôture d'entrée":
+                    stats.rejections["MAÎTRE"] += 1
+                    del pending[symbol]
+                    continue
                 for v in (v_filtre, v_marche, v_tendance, v_fib, v_risque, v_maitre):
                     if not v.yes:
                         stats.rejections[v.agent] += 1
@@ -465,23 +454,43 @@ def _run_backtest(
 
     win_rate = (stats.wins / stats.trades * 100.0) if stats.trades else 0.0
     profit_factor = (stats.gross_win / stats.gross_loss) if stats.gross_loss else (999.0 if stats.gross_win else 0.0)
+    if start_ms is not None and end_ms is not None:
+        days = max(1.0, (end_ms - start_ms) / 86_400_000.0)
+    elif times:
+        days = max(1.0, (times[-1] - times[0]) / 86_400_000.0)
+    else:
+        days = 1.0
+    trades_per_day = stats.trades / days
+    gate = stats.pnl > 0 and profit_factor > 1.2 and stats.max_dd < 10
     report = {
         "periode": f"{label} (archives data.binance.vision, klines mainnet)",
-        "strategie": "repli Fibonacci V2",
-        "zone": zone,
+        "strategie": "repli Fibonacci V3",
+        "zone": "38,2–61,8 %",
         "glissement": "0,05 %",
-        "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
+        "note_demo": "La démo Binance n'a pas l'historique demandé. Backtest sur klines publiques mainnet.",
         "note_carnet": (
-            "Spread et profondeur historiques indisponibles dans les klines. "
-            "Ces deux contrôles FILTRE restent actifs en live. "
-            f"Seuils live: spread > {FILTER_MAX_SPREAD_PCT} %, asks < {FILTER_MIN_ASK_USDT} USDT."
+            "Le spread et la profondeur ne sont pas dans les klines historiques. "
+            "Le backtest ne peut donc pas appliquer ces deux contrôles FILTRE. "
+            "Il passe un carnet neutre documenté : spread 0,02 % et 4 000 USDT à la vente. "
+            "Ces deux contrôles restent actifs en live. "
+            f"Seuils live: spread > {FILTER_MAX_SPREAD_PCT} %, asks < {FILTER_MIN_ASK_USDT} USDT. "
+            "Le contrôle Maître +0,3 % compare le prix de décision à la clôture d'entrée ; "
+            "sur klines, la décision a lieu à cette clôture, donc l'écart est nul."
         ),
         "frais": "0,1 % par ordre",
+        "jours": round(days, 2),
         "trades": stats.trades,
+        "trades_par_jour": round(trades_per_day, 3),
         "win_rate_pct": round(win_rate, 2),
         "pnl_net_usdt": round(stats.pnl, 4),
         "max_drawdown_pct": round(stats.max_dd, 2),
         "profit_factor": round(profit_factor, 3),
+        "gate": {
+            "gain_net_positif": stats.pnl > 0,
+            "profit_factor_sup_1_2": profit_factor > 1.2,
+            "baisse_max_sous_10": stats.max_dd < 10,
+            "passe": gate,
+        },
         "sorties": {
             key: {"trades": int(val["trades"]), "pnl_net_usdt": round(val["pnl"], 4)}
             for key, val in sorted(stats.exits.items())
@@ -503,49 +512,24 @@ def _run_backtest(
 
 
 def main() -> None:
-    four = {}
-    for zone in ("V1", "V2"):
-        four[zone] = run_backtest(
-            start_ms=_ms(2026, 6, 1),
-            end_ms=_ms(2026, 10, 1),
-            label=f"4 mois 2026-06-01 → 2026-09-30 zone {zone}",
-            zone=zone,
-        )
-    chosen = "V1" if four["V1"]["pnl_net_usdt"] >= four["V2"]["pnl_net_usdt"] else "V2"
-    other = "V2" if chosen == "V1" else "V1"
-    validation = run_backtest(
-        start_ms=_ms(2026, 10, 22),
-        end_ms=_ms(2026, 12, 22),
-        label=f"2 mois 2026-10-22 → 2026-12-21 zone {chosen}",
-        zone=chosen,
+    end_ms = _ms(2026, 12, 22)
+    windows = (
+        ("1_mois", _ms(2026, 11, 21), "1 mois 2026-11-21 → 2026-12-21"),
+        ("2_mois", _ms(2026, 10, 21), "2 mois 2026-10-21 → 2026-12-21"),
+        ("3_mois", _ms(2026, 9, 21), "3 mois 2026-09-21 → 2026-12-21"),
+        ("6_mois", _ms(2026, 6, 21), "6 mois 2026-06-21 → 2026-12-21"),
     )
-    other_oos = run_backtest(
-        start_ms=_ms(2026, 10, 22),
-        end_ms=_ms(2026, 12, 22),
-        label=f"2 mois 2026-10-22 → 2026-12-21 zone {other}, information seulement",
-        zone=other,
-    )
-    six = run_backtest(label=f"6 mois 2026-06-01 → 2026-12-21 zone {chosen}", zone=chosen)
-    gate = (
-        validation["pnl_net_usdt"] > 0
-        and (validation["profit_factor"] or 0) > 1.2
-        and validation["max_drawdown_pct"] < 10
-    )
+    periodes = {}
+    for key, start_ms, label in windows:
+        periodes[key] = run_backtest(start_ms=start_ms, end_ms=end_ms, label=label)
     report = {
-        "strategie": "repli Fibonacci V2",
-        "critere_choix": "PnL net des 4 premiers mois, égalité : V1",
-        "zone_choisie": chosen,
-        "zone_autre": other,
-        "gate_deploiement": {
-            "gain_net_positif": validation["pnl_net_usdt"] > 0,
-            "profit_factor_sup_1_2": (validation["profit_factor"] or 0) > 1.2,
-            "baisse_max_sous_10": validation["max_drawdown_pct"] < 10,
-            "passe": gate,
-        },
-        "quatre_mois": four,
-        "validation_deux_mois": validation,
-        "autre_zone_deux_mois": other_oos,
-        "six_mois_zone_choisie": six,
+        "strategie": "repli Fibonacci V3",
+        "fin": "2026-12-21",
+        "frais": "0,1 % par ordre",
+        "glissement": "0,05 %",
+        "note_carnet": periodes["6_mois"]["note_carnet"],
+        "periodes": periodes,
+        "gates": {key: value["gate"] for key, value in periodes.items()},
     }
     out = ROOT / "backtest_output"
     out.mkdir(exist_ok=True)

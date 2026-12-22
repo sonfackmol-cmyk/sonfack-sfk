@@ -20,8 +20,8 @@
       <div>
         <h1>SONFACK SFK</h1>
         <p id="modeLine">MODE DÉMO VIRTUEL – 100 USDT · capital bot 100 USDT · données Binance réelles · achat seul</p>
-        <p id="setupLine">Stratégie unique : repli Fibonacci</p>
-        <p id="zoneLine">ZONE : V2 (50 % – 61,8 %)</p>
+        <p id="setupLine">Stratégie unique : repli Fibonacci V3</p>
+        <p id="zoneLine">ZONE : 38,2 % – 61,8 %</p>
       </div>
     </div>
     <div class="top-actions">
@@ -67,11 +67,12 @@
     </article>
     <article class="panel">
       <h2>Trades</h2>
-      <div class="table-wrap"><table id="tradeTable"><thead><tr><th>Paire</th><th>Setup</th><th>Statut</th><th>PnL</th><th>Raison</th></tr></thead><tbody></tbody></table></div>
+      <div class="table-wrap"><table id="tradeTable"><thead><tr><th>Paire</th><th>Setup</th><th>Statut</th><th>PnL</th><th>Frais</th><th>Raison</th></tr></thead><tbody></tbody></table></div>
     </article>
     <article class="panel">
       <h2>Refus</h2>
-      <div class="table-wrap"><table id="rejTable"><thead><tr><th>Agent</th><th>Paire</th><th>Raison</th></tr></thead><tbody></tbody></table></div>
+      <ul id="rejCounts" class="events"></ul>
+      <div class="table-wrap"><table id="rejTable"><thead><tr><th>Heure</th><th>Agent</th><th>Paire</th><th>Règle</th><th>Valeur</th><th>Seuil</th><th>Raison</th></tr></thead><tbody></tbody></table></div>
     </article>
     <article class="panel wide">
       <h2>État des agents</h2>

@@ -90,7 +90,10 @@ def test_setups_a_and_b_are_gone():
     assert not hasattr(config, "SNIPER_SETUP_A_ENABLED")
     assert not hasattr(config, "SNIPER_SETUP_B_ENABLED")
     assert not hasattr(config, "SNIPER_SETUP_C_ENABLED")
-    assert config.strategy_label() == "Stratégie unique : repli Fibonacci"
+    assert config.strategy_label() == "Stratégie unique : repli Fibonacci V3"
+    assert not hasattr(config, "FIB_ZONE")
+    assert not hasattr(config, "fib_zone")
+    assert config.zone_label() == "ZONE : 38,2 % – 61,8 %"
 
 
 def test_risque_rules():

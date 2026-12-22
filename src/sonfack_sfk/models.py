@@ -29,6 +29,9 @@ class AgentVerdict:
     yes: bool
     reason: str
     setup: str = ""
+    rule: str = ""
+    value: str = ""
+    threshold: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -36,6 +39,9 @@ class AgentVerdict:
             "decision": "OUI" if self.yes else "NON",
             "reason": self.reason,
             "setup": self.setup,
+            "rule": self.rule,
+            "value": self.value,
+            "threshold": self.threshold,
         }
 
 
@@ -73,6 +79,7 @@ class Signal:
     ema_touch_seen: bool = False
     setup: str = ""
     bought: bool = False
+    entry_close: Optional[float] = None
 
 
 @dataclass

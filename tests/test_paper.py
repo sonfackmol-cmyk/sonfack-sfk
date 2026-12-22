@@ -41,9 +41,25 @@ def test_empty_book_does_not_invent_price():
         simulate_market_sell([], 1.0, step_size=0.1, min_qty=0.1, min_notional=5.0)
 
 
-def test_paper_is_default(monkeypatch):
+def test_paper_is_default_without_keys(monkeypatch):
     monkeypatch.delenv("EXECUTION_MODE", raising=False)
+    monkeypatch.delenv("BINANCE_API_KEY", raising=False)
+    monkeypatch.delenv("BINANCE_API_SECRET", raising=False)
     assert execution_mode() == "PAPER"
+    monkeypatch.setenv("EXECUTION_MODE", "DEMO_ACCOUNT")
+    assert execution_mode() == "PAPER"
+
+
+def test_keys_alone_do_not_leave_paper(monkeypatch):
+    monkeypatch.setenv("BINANCE_API_KEY", "demo-key")
+    monkeypatch.setenv("BINANCE_API_SECRET", "demo-secret")
+    monkeypatch.setenv("EXECUTION_MODE", "PAPER")
+    assert execution_mode() == "PAPER"
+
+
+def test_demo_orders_only_when_requested_and_keys_are_set(monkeypatch):
+    monkeypatch.setenv("BINANCE_API_KEY", "demo-key")
+    monkeypatch.setenv("BINANCE_API_SECRET", "demo-secret")
     monkeypatch.setenv("EXECUTION_MODE", "DEMO_ACCOUNT")
     assert execution_mode() == "DEMO_ACCOUNT"
 

@@ -1,48 +1,25 @@
-# Backtest — Fibonacci V2
+# Backtest — Fibonacci V3
 
-Période des archives : 1 juin 2026 → 21 décembre 2026, klines publiques mainnet. La démo Binance n'a pas cet historique.
+Archives `data.binance.vision`, klines mainnet M1. M5 et M15 sont reconstruites à partir du M1. Frais 0,1 % par ordre. Glissement 0,05 %. Chaque fenêtre repart de 100 USDT et se termine le 21 décembre 2026 inclus.
 
-Capital 100 USDT, 20 USDT par position, 2 positions max, frais 0,1 % par ordre, glissement 0,05 % à l'achat et à la vente. Sorties : TP +2,7 %, SL −1,5 %, stop suivi +0,3 % dès +1,5 %, sortie à 15 min.
+Le spread et la profondeur ne sont pas dans les klines historiques. Le backtest ne peut donc pas appliquer ces deux contrôles du FILTRE. Il passe un carnet neutre documenté : spread 0,02 % et 4 000 USDT à la vente. Ces deux contrôles restent actifs en live. Le contrôle Maître « plus de 0,3 % au-dessus de la clôture d'entrée » compare le prix de décision à cette clôture ; sur klines, la décision a lieu à la clôture, donc l'écart mesuré est nul.
 
-Aucun filtre BTC. MARCHÉ refuse si plus de la moitié des meme coins surveillés perdent plus de 2 % sur 15 min. TENDANCE lit la dernière clôture M15.
+Les chiffres ci-dessous viennent de `docs/backtest_v3.json`, produit par `PYTHONPATH=src python3 -m sonfack_sfk.backtest`.
 
-Le carnet historique n'existe pas dans les klines. Le spread et la profondeur du FILTRE restent actifs en live, et ne sont pas rejoués ici.
+| Période | Trades | Win % | Net USDT | Profit factor | Max DD % | Trades / jour | Porte |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 mois, 21 nov–21 déc | 143 | 22,38 | −12,8835 | 0,345 | 12,92 | 4,613 | non |
+| 2 mois, 21 oct–21 déc | 212 | 23,11 | −19,8559 | 0,324 | 19,92 | 3,419 | non |
+| 3 mois, 21 sept–21 déc | 415 | 29,88 | −32,7304 | 0,400 | 32,77 | 4,511 | non |
+| 6 mois, 21 juin–21 déc | 956 | 32,11 | −80,1087 | 0,425 | 80,13 | 5,196 | non |
 
-## Choix de zone
+Porte de Mol : gain net > 0, profit factor > 1,2, baisse maximale < 10 %. Aucune des quatre périodes ne passe. Pas de déploiement, pas d'argent réel.
 
-Critère annoncé : PnL net des 4 premiers mois (1 juin–30 septembre 2026). En cas d'égalité, V1. Les deux fenêtres repartent de 100 USDT.
+## Sorties
 
-| Zone | Trades | Réussite | PnL net | Profit factor | Baisse max | Équité finale |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| V1, 38,2–61,8 % | 513 | 32,75 % | −44,6558 USDT | 0,432 | 44,94 % | 55,3442 |
-| V2, 50–61,8 % | 303 | 34,98 % | −22,2205 USDT | 0,514 | 22,47 % | 77,7795 |
-
-V2 a le PnL net le moins négatif. Elle est retenue. Aucun paramètre n'est modifié ensuite.
-
-## Validation, 22 octobre–21 décembre 2026
-
-| Fenêtre | Trades | Réussite | PnL net | Profit factor | Baisse max | Équité finale |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| V2 choisie, 2 mois | 75 | 20,00 % | −9,2182 USDT | 0,288 | 9,34 % | 90,7818 |
-| V1, information seulement | 121 | 23,97 % | −12,5648 USDT | 0,334 | 12,61 % | 87,4352 |
-
-Porte de déploiement, sur la validation V2 : gain net positif = non (−9,2182). Profit factor > 1,2 = non (0,288). Baisse maximale < 10 % = oui (9,34 %). La porte ne passe pas. Pas de déploiement.
-
-## Six mois, zone V2, pour information
-
-| Fenêtre | Trades | Réussite | PnL net | Profit factor | Baisse max | Équité finale |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 juin–21 décembre, V2 | 398 | 31,91 % | −33,4829 USDT | 0,453 | 33,60 % | 66,5171 |
-
-Le 1er–21 octobre est dans les 6 mois et hors de la fenêtre des 2 derniers mois.
-
-## Sorties, validation V2
-
-| Sortie | Trades | PnL net |
-| --- | ---: | ---: |
-| TIMEOUT 15 min | 42 | −3,7990 |
-| SL −1,5 % | 24 | −8,3811 |
-| TP +2,7 % | 6 | +2,9321 |
-| SL suivi +0,3 % | 3 | +0,0297 |
-
-Source : `docs/backtest_6_mois.json`.
+| Période | TP | SL | SL suivi | 15 min |
+| --- | ---: | ---: | ---: | ---: |
+| 1 mois | 11 | 28 | 7 | 97 |
+| 2 mois | 14 | 41 | 10 | 147 |
+| 3 mois | 26 | 81 | 26 | 282 |
+| 6 mois | 74 | 255 | 64 | 563 |

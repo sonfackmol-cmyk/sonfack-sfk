@@ -209,6 +209,26 @@ async def api_resume(request: Request):
     return {"ok": True, "buys_halted": engine.buys_halted}
 
 
+@app.post("/api/proof-trade")
+async def api_proof_trade(request: Request):
+    if not _authed(request):
+        return JSONResponse({"error": "auth"}, status_code=401)
+    assert engine is not None
+    if (not engine.paper) and (not engine.keys_present):
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": "Clés API démo absentes : preuve démo refusée, aucun ordre envoyé",
+            },
+            status_code=409,
+        )
+    try:
+        proof = await engine.proof_trade()
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=502)
+    return proof
+
+
 @app.websocket("/ws")
 async def ws_state(ws: WebSocket):
     token = ws.cookies.get(SESSION_COOKIE)

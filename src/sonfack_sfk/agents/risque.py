@@ -49,42 +49,99 @@ def evaluate(symbol: str, state: RiskState) -> AgentVerdict:
             AGENT_NAME,
             False,
             "mise doublée ou taille hors règle : 20 USDT par position uniquement",
+            rule="20 USDT par trade",
+            value=f"{state.requested_stake_usdt:.2f}",
+            threshold="20",
         )
     if state.averaging_down:
-        return AgentVerdict(AGENT_NAME, False, "moyenne à la baisse interdite")
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            "moyenne à la baisse interdite",
+            rule="pas de moyenne à la baisse",
+            value="oui",
+            threshold="non",
+        )
     if state.target_reached or state.daily_pnl_net >= DAILY_TARGET_USDT:
         return AgentVerdict(
             AGENT_NAME,
             False,
             "objectif du jour +30 USDT net atteint : plus d'achat jusqu'à 00:00 heure du Koweït",
+            rule="+30 USDT",
+            value=f"{state.daily_pnl_net:.2f}",
+            threshold="30",
         )
     if state.stopped_until_next_day or state.daily_pnl_net <= -RISK_DAILY_LOSS_STOP_USDT:
         return AgentVerdict(
             AGENT_NAME,
             False,
             "perte du jour -10 USDT : arrêt jusqu'au lendemain",
+            rule="-10 USDT",
+            value=f"{state.daily_pnl_net:.2f}",
+            threshold="-10",
         )
     if state.now_ms < state.pause_until_ms:
         remaining = max(0, (state.pause_until_ms - state.now_ms) // 1000)
         if state.consecutive_losses >= RISK_CONSECUTIVE_LOSSES:
-            return AgentVerdict(AGENT_NAME, False, f"2 pertes de suite : pause 15 min, encore {remaining} s")
-        return AgentVerdict(AGENT_NAME, False, f"pause risque encore {remaining} s")
+            return AgentVerdict(
+                AGENT_NAME,
+                False,
+                f"2 pertes de suite : pause 15 min, encore {remaining} s",
+                rule="2 pertes de suite",
+                value=str(state.consecutive_losses),
+                threshold="2",
+            )
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            f"pause risque encore {remaining} s",
+            rule="pause risque",
+            value=str(remaining),
+            threshold="0",
+        )
     if len(state.open_symbols) >= MAX_POSITIONS:
-        return AgentVerdict(AGENT_NAME, False, "2 positions max déjà ouvertes")
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            "2 positions max déjà ouvertes",
+            rule="2 positions max",
+            value=str(len(state.open_symbols)),
+            threshold="2",
+        )
     if state.open_symbols.count(symbol) >= MAX_POSITIONS_PER_PAIR:
-        return AgentVerdict(AGENT_NAME, False, f"1 position max sur {symbol}")
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            f"1 position max sur {symbol}",
+            rule="1 position par coin",
+            value=str(state.open_symbols.count(symbol)),
+            threshold="1",
+        )
     if state.bot_cash_usdt < POSITION_SIZE_USDT:
         return AgentVerdict(
             AGENT_NAME,
             False,
             f"capital bot insuffisant ({state.bot_cash_usdt:.2f} USDT < 20)",
+            rule="capital bot",
+            value=f"{state.bot_cash_usdt:.2f}",
+            threshold="20",
         )
     if POSITION_SIZE_USDT > BOT_CAPITAL_USDT:
-        return AgentVerdict(AGENT_NAME, False, "taille de position supérieure au capital bot")
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            "taille de position supérieure au capital bot",
+            rule="taille",
+            value="20",
+            threshold="100",
+        )
     return AgentVerdict(
         AGENT_NAME,
         True,
         f"risque OK : 20 USDT, {len(state.open_symbols)}/{MAX_POSITIONS} positions",
+        rule="risque",
+        value=str(len(state.open_symbols)),
+        threshold="2",
     )
 
 
