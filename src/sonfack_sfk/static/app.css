@@ -66,6 +66,6 @@ th { color: var(--muted); font-weight: 600; }
   .grid { grid-template-columns: 1fr; }
   .charts, .agent-cards { grid-template-columns: 1fr 1fr; }
   .top { flex-direction: column; align-items: flex-start; }
-  .grid, .kpis, .stage-wrap { padding-left: 12px; padding-right: 12px; }
-  .panel { width: 100%; }
+  .grid, .kpis, .stage-wrap { padding-left: 12px; padding-right: 12px; width: 100%; }
+  .panel { width: auto; max-width: 100%; }
 }

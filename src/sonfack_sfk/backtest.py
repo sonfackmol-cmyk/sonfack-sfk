@@ -46,8 +46,8 @@ def load_csv(path: Path) -> list[Candle]:
     if not path.exists():
         return candles
     with path.open(encoding="utf-8") as fh:
-        reader = csv.reader(fh)
-        for row in reader:
+        for line in fh:
+            row = line.split(",")
             if not row or not row[0].isdigit():
                 continue
             open_time = int(row[0])
@@ -159,7 +159,9 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
 
     # index par open_time
     idx_m1 = {s: {c.open_time: i for i, c in enumerate(series_m1[s])} for s in symbols}
+    btc_idx = {c.open_time: i for i, c in enumerate(btc_m1)}
     times = [c.open_time for c in btc_m1]
+    print(f"backtest: {len(symbols)} paires, {len(times)} bougies BTC M1", flush=True)
     # fenêtre 6 mois déjà dans les fichiers téléchargés
 
     cash = BOT_CAPITAL_USDT
@@ -183,7 +185,9 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
             ptr += 1
         return ptr
 
-    for t in times:
+    for step, t in enumerate(times):
+        if step and step % 20000 == 0:
+            print(f"backtest progress {step}/{len(times)} trades={stats.trades} pnl={stats.pnl:.2f}", flush=True)
         dkey = kuwait_day(t)
         if dkey != day:
             day = dkey
@@ -245,13 +249,12 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
             i = idx_m1[symbol].get(t)
             if i is None or i < 21:
                 continue
-            window = series_m1[symbol][max(0, i - 80) : i + 1]
+            window = series_m1[symbol][max(0, i - 40) : i + 1]
             v = scout_eval(symbol, window)
             if v.yes:
                 ratio = volume_ratio(window) or 0.0
                 scored.append((ratio, symbol, i, window))
-            else:
-                stats.rejections["SCOUT"] += 1
+                stats.rejections["SCOUT_SIGNAUX"] += 1
         scored.sort(reverse=True)
         for ratio, symbol, i, window in scored:
             n_level = breakout_level(window, len(window) - 1)
@@ -311,36 +314,23 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
             # localiser
             # times[j]==t
             # pour simplicité, recherche dichotomique légère
-            btc_price = None
-            btc_ago = None
-            # btc_m1 same times typically
-            # fallback scan last
-            for c in reversed(btc_m1):
-                if c.open_time == t:
-                    btc_price = c.close
-                    break
-                if c.open_time < t:
-                    break
-            if btc_price is None:
+            btc_i = btc_idx.get(t)
+            if btc_i is None:
                 continue
-            # 15 min ago
-            target_t = t - 15 * 60 * 1000
-            for c in reversed(btc_m1):
-                if c.open_time <= target_t:
-                    btc_ago = c.close
-                    break
+            btc_price = btc_m1[btc_i].close
+            btc_ago = btc_m1[btc_i - 15].close if btc_i >= 15 else None
             btc15_ptr = closed_until(btc_m15, btc15_ptr, t + 60_000)
             v_marche = marche_eval(
                 btc_price=btc_price,
                 btc_price_15m_ago=btc_ago,
-                btc_m15=btc_m15[: btc15_ptr + 1],
+                btc_m15=btc_m15[max(0, btc15_ptr - 80) : btc15_ptr + 1],
             )
             m5_ptr[symbol] = closed_until(series_m5[symbol], m5_ptr[symbol], t + 60_000)
             m15_ptr[symbol] = closed_until(series_m15[symbol], m15_ptr[symbol], t + 60_000)
             v_tendance = tendance_eval(
                 symbol,
-                series_m5[symbol][: m5_ptr[symbol] + 1],
-                series_m15[symbol][: m15_ptr[symbol] + 1],
+                series_m5[symbol][max(0, m5_ptr[symbol] - 80) : m5_ptr[symbol] + 1],
+                series_m15[symbol][max(0, m15_ptr[symbol] - 80) : m15_ptr[symbol] + 1],
                 candle.close,
             )
             v_risque = risque_eval(
@@ -405,7 +395,8 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
         peak = max(peak, equity)
         dd = (peak - equity) / peak * 100.0 if peak else 0.0
         stats.max_dd = max(stats.max_dd, dd)
-        stats.equity_curve.append(equity)
+        if step % 60 == 0:
+            stats.equity_curve.append(equity)
 
     win_rate = (stats.wins / stats.trades * 100.0) if stats.trades else 0.0
     report = {
