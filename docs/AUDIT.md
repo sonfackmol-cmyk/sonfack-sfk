@@ -60,6 +60,20 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 | A) le prix revient à N ± 0,2 %, puis une bougie verte clôture au-dessus de N | `sniper.py` `_touches_level`, `_check_breakout_retest` | même test |
 | B) le prix touche l'EMA21 | `sniper.py` `_touches_ema` : l'EMA doit être entre le plus bas et le plus haut | `tests/test_spec.py::test_sniper_pullback_and_ema_touch_must_be_inside_candle` |
 | B) puis bougie verte clôture au-dessus de l'EMA9, RSI14 entre 45 et 70 | `sniper.py` `_check_pullback` | même test |
+| Fibonacci toujours actif, calculé sur chaque coin signalé | `sniper.py` `compute_fib`, `evaluate` | `tests/test_sniper_fib.py` |
+| C a) creux L = plus bas des 20 bougies avant le sommet | `sniper.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
+| C b) sommet H confirmé par 2 bougies clôturées qui ne le dépassent pas | `sniper.py` `compute_fib` | `test_fib_b_peak_confirmed_by_two_closed_candles` |
+| C c) impulsion (H − L) / L ≥ 2 % | `sniper.py` `compute_fib`, `FIB_MIN_IMPULSE_PCT` | `test_fib_c_impulse_requires_two_percent` |
+| C d) niveaux 38,2 / 50 / 61,8 / 78,6 | `sniper.py` `fib_levels` | `test_fib_numeric_example_levels` |
+| C e) le prix redescend dans la zone 38,2 % – 61,8 % | `sniper.py` `compute_fib` | `test_fib_e_price_must_reenter_zone`, `test_fib_d_and_example_buy_zone` |
+| C f) bougie verte, au-dessus du haut précédent, clôture ≥ 61,8 % | `sniper.py` `_check_fib_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618` |
+| C g) annulation sous 78,6 %, nouveau sommet avant le repli, ou 10 bougies après H | `sniper.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_g_new_high_before_pullback_recalculates`, `test_fib_g_expires_10_candles_after_peak` |
+| Exemple L=1,00 H=1,10 : zone 1,0618–1,0382, annulation sous 1,0214 | `sniper.py` `fib_levels` | `test_fib_numeric_example_levels`, `test_fib_g_cancel_below_786` |
+| Priorité C puis A puis B | `sniper.py` `evaluate` | `test_priority_c_over_a_and_b` |
+| Un seul achat par signal | `sniper.py` `evaluate`, `engine.py` `_try_entry` | `test_one_buy_per_signal` |
+| Setup A, B ou C noté sur chaque trade | `journal.py` colonne `setup`, dashboard, `backtest.py` `par_setup` | `tests/test_journal_sqlite.py` |
+| Agents 2 à 4 réévalués en continu pendant le suivi SNIPER | `engine.py` `_track_signal` | suivi tick `bookTicker` / `aggTrade` |
+| Niveaux Fibonacci affichés sur le graphique du coin suivi | `engine.py` `snapshot`, `static/app.js` | graphique dashboard |
 
 ## Agent 6 — RISQUE
 

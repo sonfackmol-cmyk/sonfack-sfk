@@ -20,7 +20,8 @@ DEMO_WS_API = "wss://demo-ws-api.binance.com/ws-api/v3"
 DEMO_STREAM = "wss://demo-stream.binance.com/ws"
 DEMO_STREAM_COMBINED = "wss://demo-stream.binance.com/stream"
 
-# Hôtes de production interdits
+# Hôtes de production interdits pour les ordres et les flux de compte.
+# Les données de marché publiques (sans clé, sans ordre) sont autorisées en mode papier.
 FORBIDDEN_LIVE_HOSTS = (
     "api.binance.com",
     "api-gcp.binance.com",
@@ -30,6 +31,25 @@ FORBIDDEN_LIVE_HOSTS = (
     "api4.binance.com",
     "ws-api.binance.com",
     "stream.binance.com",
+)
+
+# Données de marché publiques, sans clé API. Jamais utilisées pour un ordre.
+PUBLIC_REST_BASES = (
+    "https://api.binance.com/api",
+    "https://data-api.binance.vision/api",
+)
+PUBLIC_STREAM_BASES = (
+    "wss://stream.binance.com:9443/ws",
+    "wss://data-stream.binance.vision/ws",
+)
+PUBLIC_MARKET_PATHS = (
+    "/v3/ping",
+    "/v3/exchangeInfo",
+    "/v3/klines",
+    "/v3/depth",
+    "/v3/ticker/bookTicker",
+    "/v3/ticker/24hr",
+    "/v3/ticker/price",
 )
 
 # --- Capital et règles (seuils exacts du cahier des charges) ---
@@ -56,6 +76,14 @@ TREND_EMA_SLOW = 21
 TREND_EMA_M15 = 50
 
 SNIPER_WINDOW_CANDLES = 10
+FIB_LOOKBACK = 20
+FIB_MIN_IMPULSE_PCT = 2.0
+FIB_LEVEL_382 = 0.382
+FIB_LEVEL_500 = 0.500
+FIB_LEVEL_618 = 0.618
+FIB_LEVEL_786 = 0.786
+FIB_CONFIRM_CANDLES = 2
+FIB_ENTRY_WINDOW = 10
 SNIPER_BREAKOUT_LOOKBACK = 20
 SNIPER_RETEST_TOLERANCE_PCT = 0.2
 SNIPER_RSI_PERIOD = 14
@@ -151,6 +179,45 @@ def load_secret(name: str, default: str = "") -> str:
             except OSError:
                 continue
     return default
+
+
+def execution_mode() -> str:
+    """PAPER par défaut. DEMO_ACCOUNT garde les ordres sur le compte démo Binance.
+
+    Le réel reste verrouillé : toute autre valeur est refusée.
+    """
+    assert_demo_only()
+    raw = os.environ.get("EXECUTION_MODE", "PAPER").strip().upper()
+    if raw in ("", "PAPER", "PAPER_TRADING", "VIRTUAL"):
+        return "PAPER"
+    if raw in ("DEMO_ACCOUNT", "DEMO"):
+        return "DEMO_ACCOUNT"
+    raise LiveTradingLockedError(
+        "EXECUTION_MODE doit être PAPER ou DEMO_ACCOUNT. Le réel est verrouillé."
+    )
+
+
+def database_url() -> str:
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+def assert_public_market_url(url: str) -> None:
+    """Autorise uniquement une lecture de marché publique, jamais un ordre."""
+    lowered = url.lower()
+    if "ws-api" in lowered or "/order" in lowered or "userdata" in lowered:
+        raise LiveTradingLockedError(f"Ordre ou flux de compte refusé sur données publiques : {url}")
+    allowed = False
+    for base in PUBLIC_REST_BASES + PUBLIC_STREAM_BASES:
+        if lowered.startswith(base.lower()):
+            allowed = True
+            break
+    if not allowed:
+        raise LiveTradingLockedError(f"Hôte de marché public refusé : {url}")
+    if lowered.startswith("http"):
+        path = "/" + lowered.split("/api/", 1)[-1].split("?", 1)[0] if "/api/" in lowered else ""
+        allowed_paths = {item.lower() for item in PUBLIC_MARKET_PATHS}
+        if path and path.lower() not in allowed_paths:
+            raise LiveTradingLockedError(f"Chemin de marché public refusé : {url}")
 
 
 def dashboard_password() -> str:

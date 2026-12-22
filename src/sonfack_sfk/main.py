@@ -16,7 +16,7 @@ from fastapi import FastAPI, Form, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from sonfack_sfk.config import assert_demo_only, dashboard_password
+from sonfack_sfk.config import assert_demo_only, dashboard_password, database_url
 from sonfack_sfk.engine import Engine
 from sonfack_sfk.push import public_key, save_subscription
 
@@ -70,10 +70,32 @@ async def lifespan(app: FastAPI):
                 engine.last_error = str(exc)
 
     boot_task = asyncio.create_task(_boot())
+    keep_task = asyncio.create_task(_keep_alive())
     yield
     boot_task.cancel()
+    keep_task.cancel()
     if engine:
         await engine.stop_engine()
+
+
+async def _keep_alive() -> None:
+    """Render free s'endort sans trafic entrant. Ping public toutes les 5 minutes."""
+    url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
+    if not url:
+        return
+    import aiohttp
+
+    target = f"{url}/healthz"
+    while True:
+        await asyncio.sleep(300)
+        try:
+            timeout = aiohttp.ClientTimeout(total=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(target) as resp:
+                    if resp.status >= 500:
+                        log.warning("keep-alive HTTP %s", resp.status)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("keep-alive: %s", exc)
 
 
 app = FastAPI(title="SONFACK SFK", lifespan=lifespan)
@@ -85,7 +107,11 @@ async def healthz():
     if engine is None:
         return JSONResponse({"ok": False, "mode": "DEMO", "name": "SONFACK SFK"}, status_code=503)
     body = engine.health()
-    return JSONResponse(body, status_code=200 if body["ok"] else 503)
+    # Render exige un 2xx dès que le processus écoute. La fraîcheur marché reste dans "ok".
+    alive = bool(engine.started and body.get("db_ok", True))
+    if database_url() and not body.get("db_ok", False):
+        alive = False
+    return JSONResponse(body, status_code=200 if alive else 503)
 
 
 @app.get("/manifest.webmanifest")

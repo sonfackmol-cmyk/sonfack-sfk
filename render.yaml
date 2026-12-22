@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: sonfack-sfk
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: EXECUTION_MODE
+        value: PAPER
+      - key: TRADING_MODE
+        value: DEMO
+      - key: DATABASE_URL
+        sync: false
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

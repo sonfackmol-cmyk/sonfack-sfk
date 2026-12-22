@@ -1,0 +1,748 @@
+{
+  "fenetres": {
+    "in_sample": "2026-06-01 → 2026-09-30",
+    "out_of_sample": "2026-10-22 → 2026-12-21"
+  },
+  "resultats": {
+    "original": {
+      "in_sample": {
+        "name": "original",
+        "trades": 1453,
+        "win_rate_pct": 23.19,
+        "pnl_net_usdt": -80.0262,
+        "max_drawdown_pct": 80.08,
+        "profit_factor": 0.304,
+        "avg_win_usdt": 0.104,
+        "avg_loss_usdt": -0.1031,
+        "equity_finale": 19.9738,
+        "sorties": {
+          "SL": {
+            "trades": 76,
+            "pnl": -25.7929,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 18,
+            "pnl": 0.3582,
+            "win_rate_pct": 100.0
+          },
+          "TIMEOUT_15M": {
+            "trades": 1337,
+            "pnl": -65.5682,
+            "win_rate_pct": 22.21
+          },
+          "TP": {
+            "trades": 22,
+            "pnl": 10.9767,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 624,
+            "pnl": -35.8751,
+            "win_rate_pct": 23.88,
+            "avg_pnl": -0.0575
+          },
+          "B": {
+            "trades": 750,
+            "pnl": -41.1964,
+            "win_rate_pct": 20.67,
+            "avg_pnl": -0.0549
+          },
+          "C": {
+            "trades": 79,
+            "pnl": -2.9547,
+            "win_rate_pct": 41.77,
+            "avg_pnl": -0.0374
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 624,
+            "pnl": -35.8751,
+            "win_rate_pct": 23.88,
+            "avg_pnl": -0.0575
+          },
+          "B": {
+            "trades": 750,
+            "pnl": -41.1964,
+            "win_rate_pct": 20.67,
+            "avg_pnl": -0.0549
+          },
+          "C": {
+            "trades": 79,
+            "pnl": -2.9547,
+            "win_rate_pct": 41.77,
+            "avg_pnl": -0.0374
+          }
+        }
+      },
+      "out_of_sample": {
+        "name": "original",
+        "trades": 1039,
+        "win_rate_pct": 23.0,
+        "pnl_net_usdt": -51.8803,
+        "max_drawdown_pct": 51.91,
+        "profit_factor": 0.315,
+        "avg_win_usdt": 0.0996,
+        "avg_loss_usdt": -0.0946,
+        "equity_finale": 48.1197,
+        "sorties": {
+          "SL": {
+            "trades": 29,
+            "pnl": -9.842,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 8,
+            "pnl": 0.1592,
+            "win_rate_pct": 100.0
+          },
+          "TIMEOUT_15M": {
+            "trades": 988,
+            "pnl": -49.1827,
+            "win_rate_pct": 21.96
+          },
+          "TP": {
+            "trades": 14,
+            "pnl": 6.9852,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 413,
+            "pnl": -20.8234,
+            "win_rate_pct": 21.79,
+            "avg_pnl": -0.0504
+          },
+          "B": {
+            "trades": 585,
+            "pnl": -27.1121,
+            "win_rate_pct": 23.76,
+            "avg_pnl": -0.0463
+          },
+          "C": {
+            "trades": 41,
+            "pnl": -3.9449,
+            "win_rate_pct": 24.39,
+            "avg_pnl": -0.0962
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 413,
+            "pnl": -20.8234,
+            "win_rate_pct": 21.79,
+            "avg_pnl": -0.0504
+          },
+          "B": {
+            "trades": 585,
+            "pnl": -27.1121,
+            "win_rate_pct": 23.76,
+            "avg_pnl": -0.0463
+          },
+          "C": {
+            "trades": 41,
+            "pnl": -3.9449,
+            "win_rate_pct": 24.39,
+            "avg_pnl": -0.0962
+          }
+        }
+      }
+    },
+    "tenue_60": {
+      "in_sample": {
+        "name": "tenue_60",
+        "trades": 1412,
+        "win_rate_pct": 32.93,
+        "pnl_net_usdt": -80.0464,
+        "max_drawdown_pct": 80.16,
+        "profit_factor": 0.482,
+        "avg_win_usdt": 0.1601,
+        "avg_loss_usdt": -0.1631,
+        "equity_finale": 19.9536,
+        "sorties": {
+          "SL": {
+            "trades": 247,
+            "pnl": -83.8269,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 75,
+            "pnl": 1.4925,
+            "win_rate_pct": 100.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 1005,
+            "pnl": -40.1219,
+            "win_rate_pct": 30.35
+          },
+          "TP": {
+            "trades": 85,
+            "pnl": 42.4099,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 623,
+            "pnl": -41.5452,
+            "win_rate_pct": 30.5,
+            "avg_pnl": -0.0667
+          },
+          "B": {
+            "trades": 703,
+            "pnl": -35.2221,
+            "win_rate_pct": 33.71,
+            "avg_pnl": -0.0501
+          },
+          "C": {
+            "trades": 86,
+            "pnl": -3.2791,
+            "win_rate_pct": 44.19,
+            "avg_pnl": -0.0381
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 623,
+            "pnl": -41.5452,
+            "win_rate_pct": 30.5,
+            "avg_pnl": -0.0667
+          },
+          "B": {
+            "trades": 703,
+            "pnl": -35.2221,
+            "win_rate_pct": 33.71,
+            "avg_pnl": -0.0501
+          },
+          "C": {
+            "trades": 86,
+            "pnl": -3.2791,
+            "win_rate_pct": 44.19,
+            "avg_pnl": -0.0381
+          }
+        }
+      },
+      "out_of_sample": {
+        "name": "tenue_60",
+        "trades": 688,
+        "win_rate_pct": 33.72,
+        "pnl_net_usdt": -40.7274,
+        "max_drawdown_pct": 40.89,
+        "profit_factor": 0.446,
+        "avg_win_usdt": 0.1412,
+        "avg_loss_usdt": -0.1611,
+        "equity_finale": 59.2726,
+        "sorties": {
+          "SL": {
+            "trades": 110,
+            "pnl": -37.3318,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 28,
+            "pnl": 0.5572,
+            "win_rate_pct": 100.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 520,
+            "pnl": -18.921,
+            "win_rate_pct": 33.46
+          },
+          "TP": {
+            "trades": 30,
+            "pnl": 14.9682,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 273,
+            "pnl": -22.2134,
+            "win_rate_pct": 28.94,
+            "avg_pnl": -0.0814
+          },
+          "B": {
+            "trades": 379,
+            "pnl": -13.5574,
+            "win_rate_pct": 37.73,
+            "avg_pnl": -0.0358
+          },
+          "C": {
+            "trades": 36,
+            "pnl": -4.9566,
+            "win_rate_pct": 27.78,
+            "avg_pnl": -0.1377
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 273,
+            "pnl": -22.2134,
+            "win_rate_pct": 28.94,
+            "avg_pnl": -0.0814
+          },
+          "B": {
+            "trades": 379,
+            "pnl": -13.5574,
+            "win_rate_pct": 37.73,
+            "avg_pnl": -0.0358
+          },
+          "C": {
+            "trades": 36,
+            "pnl": -4.9566,
+            "win_rate_pct": 27.78,
+            "avg_pnl": -0.1377
+          }
+        }
+      }
+    },
+    "tp_sl_1pct_60": {
+      "in_sample": {
+        "name": "tp_sl_1pct_60",
+        "trades": 1570,
+        "win_rate_pct": 25.8,
+        "pnl_net_usdt": -80.0914,
+        "max_drawdown_pct": 80.09,
+        "profit_factor": 0.393,
+        "avg_win_usdt": 0.1281,
+        "avg_loss_usdt": -0.1133,
+        "equity_finale": 19.9086,
+        "sorties": {
+          "SL": {
+            "trades": 389,
+            "pnl": -93.1967,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 306,
+            "pnl": -0.0183,
+            "win_rate_pct": 0.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 585,
+            "pnl": -33.1662,
+            "win_rate_pct": 19.66
+          },
+          "TP": {
+            "trades": 290,
+            "pnl": 46.2899,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 694,
+            "pnl": -34.1263,
+            "win_rate_pct": 25.5,
+            "avg_pnl": -0.0492
+          },
+          "B": {
+            "trades": 766,
+            "pnl": -41.8735,
+            "win_rate_pct": 24.54,
+            "avg_pnl": -0.0547
+          },
+          "C": {
+            "trades": 110,
+            "pnl": -4.0916,
+            "win_rate_pct": 36.36,
+            "avg_pnl": -0.0372
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 694,
+            "pnl": -34.1263,
+            "win_rate_pct": 25.5,
+            "avg_pnl": -0.0492
+          },
+          "B": {
+            "trades": 766,
+            "pnl": -41.8735,
+            "win_rate_pct": 24.54,
+            "avg_pnl": -0.0547
+          },
+          "C": {
+            "trades": 110,
+            "pnl": -4.0916,
+            "win_rate_pct": 36.36,
+            "avg_pnl": -0.0372
+          }
+        }
+      },
+      "out_of_sample": {
+        "name": "tp_sl_1pct_60",
+        "trades": 798,
+        "win_rate_pct": 27.94,
+        "pnl_net_usdt": -44.1221,
+        "max_drawdown_pct": 44.31,
+        "profit_factor": 0.374,
+        "avg_win_usdt": 0.1183,
+        "avg_loss_usdt": -0.1226,
+        "equity_finale": 55.8779,
+        "sorties": {
+          "SL": {
+            "trades": 204,
+            "pnl": -48.8744,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 125,
+            "pnl": -0.0075,
+            "win_rate_pct": 0.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 321,
+            "pnl": -18.864,
+            "win_rate_pct": 23.36
+          },
+          "TP": {
+            "trades": 148,
+            "pnl": 23.6238,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 338,
+            "pnl": -22.0423,
+            "win_rate_pct": 26.33,
+            "avg_pnl": -0.0652
+          },
+          "B": {
+            "trades": 414,
+            "pnl": -19.9156,
+            "win_rate_pct": 29.23,
+            "avg_pnl": -0.0481
+          },
+          "C": {
+            "trades": 46,
+            "pnl": -2.1642,
+            "win_rate_pct": 28.26,
+            "avg_pnl": -0.047
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 338,
+            "pnl": -22.0423,
+            "win_rate_pct": 26.33,
+            "avg_pnl": -0.0652
+          },
+          "B": {
+            "trades": 414,
+            "pnl": -19.9156,
+            "win_rate_pct": 29.23,
+            "avg_pnl": -0.0481
+          },
+          "C": {
+            "trades": 46,
+            "pnl": -2.1642,
+            "win_rate_pct": 28.26,
+            "avg_pnl": -0.047
+          }
+        }
+      }
+    },
+    "signal_5x_60": {
+      "in_sample": {
+        "name": "signal_5x_60",
+        "trades": 1489,
+        "win_rate_pct": 34.18,
+        "pnl_net_usdt": -74.2724,
+        "max_drawdown_pct": 74.37,
+        "profit_factor": 0.538,
+        "avg_win_usdt": 0.1699,
+        "avg_loss_usdt": -0.164,
+        "equity_finale": 25.7276,
+        "sorties": {
+          "SL": {
+            "trades": 250,
+            "pnl": -84.8451,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 84,
+            "pnl": 1.6716,
+            "win_rate_pct": 100.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 1055,
+            "pnl": -40.9929,
+            "win_rate_pct": 30.81
+          },
+          "TP": {
+            "trades": 100,
+            "pnl": 49.8941,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 706,
+            "pnl": -39.0377,
+            "win_rate_pct": 33.14,
+            "avg_pnl": -0.0553
+          },
+          "B": {
+            "trades": 680,
+            "pnl": -33.9639,
+            "win_rate_pct": 32.5,
+            "avg_pnl": -0.0499
+          },
+          "C": {
+            "trades": 103,
+            "pnl": -1.2708,
+            "win_rate_pct": 52.43,
+            "avg_pnl": -0.0123
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 706,
+            "pnl": -39.0377,
+            "win_rate_pct": 33.14,
+            "avg_pnl": -0.0553
+          },
+          "B": {
+            "trades": 680,
+            "pnl": -33.9639,
+            "win_rate_pct": 32.5,
+            "avg_pnl": -0.0499
+          },
+          "C": {
+            "trades": 103,
+            "pnl": -1.2708,
+            "win_rate_pct": 52.43,
+            "avg_pnl": -0.0123
+          }
+        }
+      },
+      "out_of_sample": {
+        "name": "signal_5x_60",
+        "trades": 483,
+        "win_rate_pct": 33.95,
+        "pnl_net_usdt": -30.336,
+        "max_drawdown_pct": 31.8,
+        "profit_factor": 0.421,
+        "avg_win_usdt": 0.1344,
+        "avg_loss_usdt": -0.1642,
+        "equity_finale": 69.664,
+        "sorties": {
+          "SL": {
+            "trades": 75,
+            "pnl": -25.4535,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 22,
+            "pnl": 0.4378,
+            "win_rate_pct": 100.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 370,
+            "pnl": -13.3033,
+            "win_rate_pct": 34.05
+          },
+          "TP": {
+            "trades": 16,
+            "pnl": 7.983,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 218,
+            "pnl": -18.0478,
+            "win_rate_pct": 28.9,
+            "avg_pnl": -0.0828
+          },
+          "B": {
+            "trades": 236,
+            "pnl": -9.7835,
+            "win_rate_pct": 36.86,
+            "avg_pnl": -0.0415
+          },
+          "C": {
+            "trades": 29,
+            "pnl": -2.5047,
+            "win_rate_pct": 48.28,
+            "avg_pnl": -0.0864
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 218,
+            "pnl": -18.0478,
+            "win_rate_pct": 28.9,
+            "avg_pnl": -0.0828
+          },
+          "B": {
+            "trades": 236,
+            "pnl": -9.7835,
+            "win_rate_pct": 36.86,
+            "avg_pnl": -0.0415
+          },
+          "C": {
+            "trades": 29,
+            "pnl": -2.5047,
+            "win_rate_pct": 48.28,
+            "avg_pnl": -0.0864
+          }
+        }
+      }
+    },
+    "liquidite_20m_tp1": {
+      "in_sample": {
+        "name": "liquidite_20m_tp1",
+        "trades": 1291,
+        "win_rate_pct": 28.97,
+        "pnl_net_usdt": -59.8412,
+        "max_drawdown_pct": 59.88,
+        "profit_factor": 0.439,
+        "avg_win_usdt": 0.125,
+        "avg_loss_usdt": -0.1162,
+        "equity_finale": 40.1588,
+        "sorties": {
+          "SL": {
+            "trades": 322,
+            "pnl": -77.1448,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 244,
+            "pnl": -0.0146,
+            "win_rate_pct": 0.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 463,
+            "pnl": -24.5022,
+            "win_rate_pct": 24.19
+          },
+          "TP": {
+            "trades": 262,
+            "pnl": 41.8205,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 595,
+            "pnl": -25.939,
+            "win_rate_pct": 29.24,
+            "avg_pnl": -0.0436
+          },
+          "B": {
+            "trades": 601,
+            "pnl": -26.9804,
+            "win_rate_pct": 29.12,
+            "avg_pnl": -0.0449
+          },
+          "C": {
+            "trades": 95,
+            "pnl": -6.9217,
+            "win_rate_pct": 26.32,
+            "avg_pnl": -0.0729
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 595,
+            "pnl": -25.939,
+            "win_rate_pct": 29.24,
+            "avg_pnl": -0.0436
+          },
+          "B": {
+            "trades": 601,
+            "pnl": -26.9804,
+            "win_rate_pct": 29.12,
+            "avg_pnl": -0.0449
+          },
+          "C": {
+            "trades": 95,
+            "pnl": -6.9217,
+            "win_rate_pct": 26.32,
+            "avg_pnl": -0.0729
+          }
+        }
+      },
+      "out_of_sample": {
+        "name": "liquidite_20m_tp1",
+        "trades": 521,
+        "win_rate_pct": 27.26,
+        "pnl_net_usdt": -28.5848,
+        "max_drawdown_pct": 28.75,
+        "profit_factor": 0.381,
+        "avg_win_usdt": 0.1236,
+        "avg_loss_usdt": -0.1217,
+        "equity_finale": 71.4152,
+        "sorties": {
+          "SL": {
+            "trades": 134,
+            "pnl": -32.1037,
+            "win_rate_pct": 0.0
+          },
+          "SL_SUIVI": {
+            "trades": 78,
+            "pnl": -0.0047,
+            "win_rate_pct": 0.0
+          },
+          "TIMEOUT_60M": {
+            "trades": 209,
+            "pnl": -12.4384,
+            "win_rate_pct": 20.1
+          },
+          "TP": {
+            "trades": 100,
+            "pnl": 15.962,
+            "win_rate_pct": 100.0
+          }
+        },
+        "entrees": {
+          "A": {
+            "trades": 212,
+            "pnl": -12.9287,
+            "win_rate_pct": 27.83,
+            "avg_pnl": -0.061
+          },
+          "B": {
+            "trades": 281,
+            "pnl": -13.8757,
+            "win_rate_pct": 26.33,
+            "avg_pnl": -0.0494
+          },
+          "C": {
+            "trades": 28,
+            "pnl": -1.7804,
+            "win_rate_pct": 32.14,
+            "avg_pnl": -0.0636
+          }
+        },
+        "par_setup": {
+          "A": {
+            "trades": 212,
+            "pnl": -12.9287,
+            "win_rate_pct": 27.83,
+            "avg_pnl": -0.061
+          },
+          "B": {
+            "trades": 281,
+            "pnl": -13.8757,
+            "win_rate_pct": 26.33,
+            "avg_pnl": -0.0494
+          },
+          "C": {
+            "trades": 28,
+            "pnl": -1.7804,
+            "win_rate_pct": 32.14,
+            "avg_pnl": -0.0636
+          }
+        }
+      }
+    }
+  }
+}

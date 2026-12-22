@@ -3,19 +3,39 @@
   "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
   "note_carnet": "Spread et profondeur historiques indisponibles dans les klines. Ces deux contrôles FILTRE restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT.",
   "frais": "0,1 % par ordre",
-  "trades": 1503,
-  "win_rate_pct": 22.36,
-  "pnl_net_usdt": -80.0004,
-  "max_drawdown_pct": 80.02,
-  "equity_finale": 19.9996,
+  "trades": 1453,
+  "win_rate_pct": 23.19,
+  "pnl_net_usdt": -80.0262,
+  "max_drawdown_pct": 80.08,
+  "equity_finale": 19.9738,
   "rejets_par_agent": {
     "SCOUT_SIGNAUX": 255135,
-    "FILTRE": 431192,
-    "MARCHÉ": 281995,
-    "TENDANCE": 332131,
-    "MAÎTRE": 561775,
-    "SNIPER": 162589,
-    "RISQUE": 427820
+    "FILTRE": 433826,
+    "MARCHÉ": 283805,
+    "TENDANCE": 333283,
+    "MAÎTRE": 566003,
+    "SNIPER": 152397,
+    "RISQUE": 440437
+  },
+  "par_setup": {
+    "A": {
+      "trades": 624,
+      "wins": 149,
+      "pnl_net_usdt": -35.8751,
+      "win_rate_pct": 23.88
+    },
+    "B": {
+      "trades": 750,
+      "wins": 155,
+      "pnl_net_usdt": -41.1964,
+      "win_rate_pct": 20.67
+    },
+    "C": {
+      "trades": 79,
+      "wins": 33,
+      "pnl_net_usdt": -2.9547,
+      "win_rate_pct": 41.77
+    }
   },
   "symboles": [
     "DOGEUSDT",

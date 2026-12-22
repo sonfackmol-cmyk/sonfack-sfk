@@ -1,6 +1,6 @@
 # Guide simple — SONFACK SFK
 
-Bot de scalping meme coins, **100 % automatique**, uniquement sur **Binance Spot DEMO**.
+Bot de scalping meme coins, **100 % automatique**. Le déploiement actuel tourne en **MODE DÉMO VIRTUEL – 100 USDT** : solde virtuel, prix Binance réels, aucun ordre envoyé. Le mode compte démo Binance reste disponible plus tard, et le trading réel reste verrouillé.
 
 ## Ce que fait le bot
 
@@ -16,14 +16,51 @@ Bot de scalping meme coins, **100 % automatique**, uniquement sur **Binance Spot
 2. **Filtre** — liquidité, spread, profondeur, pas déjà envolé.
 3. **Marché** — BTC stable.
 4. **Tendance** — M5 et M15 haussiers.
-5. **Sniper** — cassure-retest ou repli, dans les 10 bougies.
+5. **Sniper** — seul responsable des entrées et de Fibonacci. Setup C repli Fibonacci, puis A cassure-retest, puis B repli EMA. Un seul achat par signal.
 6. **Risque** — 20 USDT, 2 positions max, pauses et arrêt du jour.
 7. **Sortie** — seul agent qui vend. TP +2,7 %, SL −1,5 %, puis règles de suivi.
 8. **Maître** — seul agent qui achète, tient le journal.
 
-## Hébergement gratuit 24 h/24
+## Hébergement gratuit — Render Francfort
 
-Le processus de trading doit rester allumé, sans veille. Les offres gratuites qui s'endorment (Render, Railway, Koyeb en formule gratuite) ne sont pas utilisées.
+Le déploiement demandé est un service web **Render gratuit**, région **Francfort**, avec **Neon Postgres** pour l'état durable. L'offre gratuite Render s'endort après 15 minutes sans trafic HTTP. Le bot se rappelle lui-même toutes les 5 minutes via `RENDER_EXTERNAL_URL`. Ajoutez aussi un ping externe gratuit.
+
+Le dépôt Origin est privé. Render ne peut pas cloner `origin.cursor.com`. Il faut une URL Git que Render sait lire (GitHub, GitLab ou Bitbucket). Le service existant `sonfack-desk` ne doit pas être remplacé.
+
+### Réglages Render
+
+- Runtime : **Docker** (Dockerfile à la racine)
+- Région : **Frankfurt**
+- Offre : **Free**
+- Health check : `/healthz`
+- Branche : `cursor/sonfack-sfk-bot-50ec` tant que `main` ne contient pas encore le bot
+
+Si vous choisissez le runtime Python au lieu de Docker :
+
+- Build : `pip install -r requirements.txt`
+- Start : `PYTHONPATH=src python -m sonfack_sfk.main`
+
+### Variables
+
+Obligatoires :
+
+- `DATABASE_URL` : chaîne Neon du projet `sonfack-sfk` (Francfort, `eu-central-1`)
+- `DASHBOARD_PASSWORD`
+
+Optionnelles :
+
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHAT_ID`
+
+`EXECUTION_MODE` vaut `PAPER` par défaut. Pour le compte démo Binance plus tard : `EXECUTION_MODE=DEMO_ACCOUNT`, plus `BINANCE_API_KEY` et `BINANCE_API_SECRET`. Le réel reste refusé.
+
+Render fournit tout seul `PORT` et `RENDER_EXTERNAL_URL`.
+
+### Ping externe de secours
+
+Sur [https://cron-job.org](https://cron-job.org) ou [https://uptimerobot.com](https://uptimerobot.com), créez un contrôle HTTP toutes les 5 minutes vers `https://VOTRE-SERVICE.onrender.com/healthz`.
+
+## Ancien hébergement Oracle
 
 La publication Grok Build n'est pas disponible dans cette version. L'hébergement retenu est **Oracle Cloud Always Free**, machine Ampere A1, sans frais si vous restez dans les limites gratuites.
 
@@ -111,7 +148,9 @@ L'application ouvre le même terminal, avec le bouton STOP.
 
 ## Clés
 
-Créer les clés sur [https://demo.binance.com](https://demo.binance.com) :
+Pour ce déploiement virtuel, aucune clé Binance n'est nécessaire. Telegram est optionnel.
+
+Plus tard, pour le compte démo Binance (`EXECUTION_MODE=DEMO_ACCOUNT`), créer les clés sur [https://demo.binance.com](https://demo.binance.com) :
 
 - trading spot autorisé
 - **droit de retrait désactivé**
@@ -124,6 +163,8 @@ Le passage en réel est **verrouillé dans le code**. Il est impossible sans vot
 python3 -m pip install -r requirements.txt
 export PYTHONPATH=src
 export DASHBOARD_PASSWORD='votre-mot-de-passe'
+export EXECUTION_MODE=PAPER
+# export DATABASE_URL='postgresql://...'
 python3 -m sonfack_sfk.main
 ```
 

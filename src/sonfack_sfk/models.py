@@ -28,12 +28,14 @@ class AgentVerdict:
     agent: str
     yes: bool
     reason: str
+    setup: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "agent": self.agent,
             "decision": "OUI" if self.yes else "NON",
             "reason": self.reason,
+            "setup": self.setup,
         }
 
 
@@ -69,6 +71,8 @@ class Signal:
     candles_waited: int = 0
     retest_seen: bool = False
     ema_touch_seen: bool = False
+    setup: str = ""
+    bought: bool = False
 
 
 @dataclass
@@ -88,6 +92,7 @@ class Position:
     remaining_qty: float = 0.0
     proof: bool = False
     status: str = "OPEN"
+    setup: str = ""
 
     def __post_init__(self) -> None:
         if self.remaining_qty <= 0:

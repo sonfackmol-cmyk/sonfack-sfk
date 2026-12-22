@@ -84,7 +84,8 @@ def test_sniper_breakout_retest():
     base = [candle(i, 0.98, 1.0, 0.97, 0.99, 100) for i in range(20)]
     signal = candle(20, 0.99, 1.03, 0.99, 1.02, 400)
     retest = candle(21, 1.02, 1.021, 0.999, 1.001, 120)  # touche N=1.0 ±0.2%
-    confirm = candle(22, 1.001, 1.03, 1.000, 1.025, 150)
+    # Le sommet monte encore : C n'est pas confirmé, A peut entrer.
+    confirm = candle(22, 1.001, 1.04, 1.000, 1.025, 150)
     series = base + [signal, retest, confirm]
     sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.0)
     v = sniper(sig, series)

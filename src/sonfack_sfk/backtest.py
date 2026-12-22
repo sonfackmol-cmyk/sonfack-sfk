@@ -132,6 +132,7 @@ class BTPosition:
     sl: float
     tp: float
     sl_moved: bool = False
+    setup: str = ""
 
 
 @dataclass
@@ -143,6 +144,7 @@ class Stats:
     max_dd: float = 0.0
     rejections: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     rejection_reasons: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    setups: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(lambda: {"trades": 0, "wins": 0, "pnl": 0.0}))
 
 
 def run_backtest(symbols: Optional[list[str]] = None) -> dict:
@@ -233,6 +235,11 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                 stats.trades += 1
                 if pnl > 0:
                     stats.wins += 1
+                bucket = stats.setups[pos.setup or "?"]
+                bucket["trades"] += 1
+                bucket["pnl"] += pnl
+                if pnl > 0:
+                    bucket["wins"] += 1
                 consecutive, pause_until, stopped_now, _ = pause_after_close(
                     pnl_net=pnl,
                     daily_pnl_net=daily_pnl,
@@ -273,14 +280,16 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
             i = idx_m1[symbol].get(t)
             if i is None:
                 continue
-            window = series_m1[symbol][max(0, i - 80) : i + 1]
+            window = series_m1[symbol][max(0, i - 120) : i + 1]
             after = 0
             for c in window:
                 if c.open_time > signal.candle.open_time:
                     after += 1
             if after == 0:
                 continue
-            if after > 10:
+            from sonfack_sfk.agents.sniper import tracking_done
+
+            if tracking_done(signal, window):
                 stats.rejections["SNIPER"] += 1
                 del pending[symbol]
                 continue
@@ -387,7 +396,9 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                 opened_ms=t,
                 sl=sl_price(entry),
                 tp=tp_price(entry),
+                setup=v_sniper.setup or "?",
             )
+            signal.bought = True
             del pending[symbol]
 
         equity = cash + sum(
@@ -416,6 +427,15 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
         "max_drawdown_pct": round(stats.max_dd, 2),
         "equity_finale": round(stats.equity_curve[-1], 4) if stats.equity_curve else cash,
         "rejets_par_agent": dict(stats.rejections),
+        "par_setup": {
+            key: {
+                "trades": int(val["trades"]),
+                "wins": int(val["wins"]),
+                "pnl_net_usdt": round(val["pnl"], 4),
+                "win_rate_pct": round(100.0 * val["wins"] / val["trades"], 2) if val["trades"] else 0.0,
+            }
+            for key, val in sorted(stats.setups.items())
+        },
         "symboles": symbols,
     }
     return report

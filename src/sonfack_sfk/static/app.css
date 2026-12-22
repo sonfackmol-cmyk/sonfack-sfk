@@ -24,6 +24,7 @@ table { max-width: none; }
 .top-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .pill, .ghost, .stop { border: 1px solid var(--line); border-radius: 999px; padding: 8px 12px; font-size: .78rem; }
 .pill { color: var(--cyan); background: rgba(77,226,255,.08); }
+.badge { border: 1px solid rgba(232,200,114,.55); border-radius: 999px; padding: 8px 12px; font-size: .78rem; color: #1a1406; background: linear-gradient(180deg, #f0d78a, #d4af4a); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
 .stop { background: linear-gradient(180deg, #ff6b7d, #c81e3a); color: white; border: 0; font-weight: 700; letter-spacing: .08em; cursor: pointer; }
 .ghost { color: var(--muted); text-decoration: none; background: transparent; cursor: pointer; }
 button.ghost { font-family: inherit; font-size: .78rem; line-height: 1.2; }
@@ -34,6 +35,7 @@ button.ghost { font-family: inherit; font-size: .78rem; line-height: 1.2; }
 .stage-wrap { padding: 0 12px 8px; }
 #stage { width: 100%; height: auto; display: block; border-radius: 24px; background: radial-gradient(circle at 50% 50%, #101a30 0%, #070b14 70%); border: 1px solid var(--line); }
 .stage-caption { color: var(--muted); font-size: .75rem; padding: 8px 8px 0; }
+.fib-legend { display: block; color: var(--muted); font-size: .68rem; line-height: 1.35; margin-top: 4px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 18px 28px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px; min-height: 180px; min-width: 0; max-width: 100%; }
 .table-wrap { max-width: 100%; }
