@@ -59,6 +59,8 @@ def _authed(request: Request) -> bool:
 async def lifespan(app: FastAPI):
     global engine
     assert_demo_only()
+    if os.environ.get("RENDER") and not database_url():
+        raise RuntimeError("DATABASE_URL est obligatoire sur Render : le disque est éphémère.")
     engine = Engine()
 
     async def _boot():
@@ -86,8 +88,11 @@ async def _keep_alive() -> None:
     import aiohttp
 
     target = f"{url}/healthz"
+    # Premier ping rapide, puis toutes les 5 minutes, avant la veille Render à 15 minutes.
+    delay = 20
     while True:
-        await asyncio.sleep(300)
+        await asyncio.sleep(delay)
+        delay = 300
         try:
             timeout = aiohttp.ClientTimeout(total=15)
             async with aiohttp.ClientSession(timeout=timeout) as session:

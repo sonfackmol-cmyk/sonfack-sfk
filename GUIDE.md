@@ -25,7 +25,13 @@ Bot de scalping meme coins, **100 % automatique**. Le déploiement actuel tourne
 
 Le déploiement demandé est un service web **Render gratuit**, région **Francfort**, avec **Neon Postgres** pour l'état durable. L'offre gratuite Render s'endort après 15 minutes sans trafic HTTP. Le bot se rappelle lui-même toutes les 5 minutes via `RENDER_EXTERNAL_URL`. Ajoutez aussi un ping externe gratuit.
 
-Le dépôt Origin est privé. Render ne peut pas cloner `origin.cursor.com`. Il faut une URL Git que Render sait lire (GitHub, GitLab ou Bitbucket). Le service existant `sonfack-desk` ne doit pas être remplacé.
+URL de clone : `https://origin.cursor.com/mol-sonfack/tmp-7203f0f2589b6167.git`
+
+Le dépôt est privé. Il n'a pas besoin d'être public si Render est connecté à **Cursor Origin** (bêta) : Account Settings → Git Deployment Credentials → Cursor Origin. Un administrateur du workspace Cursor doit d'abord installer l'application Render. Si vous utilisez l'option **Public Git Repository**, le dépôt doit alors être public. GitHub, GitLab ou Bitbucket conviennent aussi, dépôt privé compris, dès que ce fournisseur est connecté.
+
+Branche à déployer : `cursor/sonfack-sfk-bot-50ec`. `main` ne contient pas encore le bot.
+
+Le service Render existant `sonfack-desk` ne doit pas être remplacé. Créez un nouveau service nommé `sonfack-sfk`.
 
 ### Réglages Render
 
@@ -44,17 +50,27 @@ Si vous choisissez le runtime Python au lieu de Docker :
 
 Obligatoires :
 
-- `DATABASE_URL` : chaîne Neon du projet `sonfack-sfk` (Francfort, `eu-central-1`)
+- `DATABASE_URL` : chaîne Neon du projet `sonfack-sfk` (Francfort, `eu-central-1`). La chaîne poolée (`-pooler`) convient.
 - `DASHBOARD_PASSWORD`
 
-Optionnelles :
+Optionnelles pour le mode papier :
 
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
 
-`EXECUTION_MODE` vaut `PAPER` par défaut. Pour le compte démo Binance plus tard : `EXECUTION_MODE=DEMO_ACCOUNT`, plus `BINANCE_API_KEY` et `BINANCE_API_SECRET`. Le réel reste refusé.
+Pour le compte démo Binance, en plus :
 
-Render fournit tout seul `PORT` et `RENDER_EXTERNAL_URL`.
+- `EXECUTION_MODE=DEMO_ACCOUNT`
+- `BINANCE_API_KEY`
+- `BINANCE_API_SECRET`
+
+`EXECUTION_MODE` vaut `PAPER` par défaut. Les clés Binance ne sont pas nécessaires tant que le mode papier est actif. Le réel reste refusé.
+
+Render fournit tout seul `PORT`, `RENDER`, `RENDER_EXTERNAL_URL` et `RENDER_EXTERNAL_HOSTNAME`. Ne les créez pas à la main.
+
+Optionnelle : `SESSION_SECRET` pour signer le cookie du dashboard. Si elle est absente, le bot en génère une au démarrage.
+
+Sur Render, `DATABASE_URL` est obligatoire : sans elle le processus refuse de démarrer, parce que le disque est éphémère.
 
 ### Ping externe de secours
 
@@ -62,7 +78,7 @@ Sur [https://cron-job.org](https://cron-job.org) ou [https://uptimerobot.com](ht
 
 ## Ancien hébergement Oracle
 
-La publication Grok Build n'est pas disponible dans cette version. L'hébergement retenu est **Oracle Cloud Always Free**, machine Ampere A1, sans frais si vous restez dans les limites gratuites.
+Oracle n'est plus l'hébergement demandé. La procédure ci-dessous reste seulement si vous changez d'avis. La publication Grok Build n'est pas disponible dans cette version.
 
 Limite actuelle documentée par Oracle pour un compte Always Free : **2 OCPU et 12 Go de RAM** au total, pas 4 OCPU / 24 Go. Une machine **2 OCPU / 12 Go** suffit largement. Vérifiez l'étiquette **Always Free-eligible** et un coût estimé à **0**.
 
@@ -113,7 +129,7 @@ Oracle peut récupérer une machine Always Free restée inactive 7 jours : proce
 Deux contrôles gratuits, avec alerte Telegram :
 
 1. **healthchecks.io** (gratuit) : créez un check, période 1 minute, grâce 5 minutes, collez l'URL de ping dans `HEALTHCHECKS_URL`, puis ajoutez l'intégration Telegram. Si le bot s'arrête, le ping s'arrête et Telegram vous prévient.
-2. **UptimeRobot** (gratuit) : ajoutez un moniteur HTTP(S) sur `https://VOTRE-DOMAINE/healthz`, intervalle 5 minutes, contact Telegram. `/healthz` répond 200 seulement si le moteur a des données de marché récentes.
+2. **UptimeRobot** ou **cron-job.org** (gratuit) : un appel HTTP toutes les 5 minutes sur `https://VOTRE-SERVICE.onrender.com/healthz`. `/healthz` répond 200 dès que le processus et Postgres répondent. Le champ `ok` indique si les données de marché sont fraîches.
 
 Contrôle manuel depuis un autre ordinateur :
 

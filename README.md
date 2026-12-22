@@ -24,6 +24,6 @@ PYTHONPATH=src python3 -m pytest -q
 
 ## Hébergement
 
-Render gratuit, région Francfort, runtime Docker, health check `/healthz`. Variables : `DATABASE_URL` et `DASHBOARD_PASSWORD`. Telegram optionnel. Le bot ping `RENDER_EXTERNAL_URL/healthz` toutes les 5 minutes. Ajouter aussi cron-job.org ou UptimeRobot toutes les 5 minutes.
+Render gratuit, région Francfort, runtime Docker, health check `/healthz`. Variables obligatoires en mode papier : `DATABASE_URL` et `DASHBOARD_PASSWORD`. Telegram optionnel. Pour le compte démo Binance : `EXECUTION_MODE=DEMO_ACCOUNT`, `BINANCE_API_KEY`, `BINANCE_API_SECRET`. Le bot ping `RENDER_EXTERNAL_URL/healthz` toutes les 5 minutes. Ajouter aussi cron-job.org ou UptimeRobot toutes les 5 minutes.
 
-Le dépôt doit être clonable par Render. Une URL Origin privée ne suffit pas.
+URL de clone : `https://origin.cursor.com/mol-sonfack/tmp-7203f0f2589b6167.git`, branche `cursor/sonfack-sfk-bot-50ec`. Le dépôt est privé. Il peut rester privé si Render est connecté à Cursor Origin. L'option Public Git Repository exige un dépôt public.

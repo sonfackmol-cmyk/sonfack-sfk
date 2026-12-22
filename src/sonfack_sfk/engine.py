@@ -219,6 +219,7 @@ class Engine:
             return
         self.started = True
         self._reset_day_if_needed()
+        self._persist_risk()
         try:
             await self.rest.ping()
             self.demo_ok = True
