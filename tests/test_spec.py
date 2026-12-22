@@ -238,6 +238,7 @@ def test_dashboard_shows_required_french_items():
         "Stratégie unique : repli Fibonacci",
         "ZONE",
         "État des coins",
+        "/static/app.js",
     ):
         assert label in html
     login = (ROOT / "src/sonfack_sfk/static/login.html").read_text(encoding="utf-8")

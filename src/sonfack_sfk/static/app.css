@@ -33,8 +33,11 @@ button.ghost { font-family: inherit; font-size: .78rem; line-height: 1.2; }
 .kpis span { display: block; color: var(--muted); font-size: .72rem; }
 .kpis strong { font-size: 1.15rem; }
 .stage-wrap { padding: 0 12px 8px; }
-#stage { width: 100%; height: auto; display: block; border-radius: 24px; background: radial-gradient(circle at 50% 50%, #101a30 0%, #070b14 70%); border: 1px solid var(--line); }
+#stage { width: 100%; height: 720px; display: block; border-radius: 24px; background: radial-gradient(circle at 50% 42%, #101a30 0%, #070b14 70%); border: 1px solid var(--line); }
 .stage-caption { color: var(--muted); font-size: .75rem; padding: 8px 8px 0; }
+@media (max-width: 900px) {
+  #stage { height: 560px; }
+}
 .fib-legend { display: block; color: var(--muted); font-size: .68rem; line-height: 1.35; margin-top: 4px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px 18px 28px; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px; min-height: 180px; min-width: 0; max-width: 100%; }

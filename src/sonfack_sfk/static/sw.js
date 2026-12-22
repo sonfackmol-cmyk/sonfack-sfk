@@ -1,8 +1,10 @@
-const CACHE = "sfk-shell-v1";
+const CACHE = "sfk-shell-v3";
 const SHELL = [
   "/login",
   "/static/app.css",
   "/static/app.js",
+  "/static/heads/grokbot-head.png",
+  "/static/heads/nouveau-projet-head.png",
   "/static/icons/icon-192.png",
   "/static/icons/icon-512.png",
   "/manifest.webmanifest",

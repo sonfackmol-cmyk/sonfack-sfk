@@ -161,6 +161,7 @@ class Engine:
                 "closes": [c.close for c in snap.candles_m1[-60:]],
                 "fib": fib,
             }
+        focus = self._focus_chart()
         return {
             "name": "SONFACK SFK",
             "mode": "DEMO",
@@ -181,6 +182,7 @@ class Engine:
             "agents": self.agent_status,
             "scan": self.scan_rows,
             "charts": charts,
+            "focus_chart": focus,
             "latency_ms": round(self.last_latency_ms, 2),
             "buys_halted": self.buys_halted,
             "pause_until_ms": self.pause_until_ms,
@@ -1350,6 +1352,86 @@ class Engine:
                 continue
             changes.append((snap.last_price / snap.price_15m_ago - 1.0) * 100.0)
         return changes
+
+    def _focus_symbol(self) -> tuple[str, str]:
+        """Marché affiché : position, puis ENTRÉE, repli, signal, sinon le scan en tête."""
+        for symbol in self.positions:
+            return symbol, EN_POSITION
+        ranked = {ENTREE: 0, ATTENTE_REPLI: 1, SIGNAL: 2}
+        best = ""
+        best_rank = 9
+        for row in self.coins.rows():
+            rank = ranked.get(row["etat"], 9)
+            if rank < best_rank:
+                best = row["symbol"]
+                best_rank = rank
+        if best:
+            return best, self.coins.get(best)
+        if self.pending_signals:
+            symbol = next(iter(self.pending_signals))
+            return symbol, self.coins.get(symbol) or SIGNAL
+        for row in self.scan_rows:
+            if row.get("signal"):
+                return row["symbol"], SIGNAL
+        if self.scan_rows:
+            return self.scan_rows[0]["symbol"], self.scan_rows[0].get("etat") or "veille"
+        if self.symbols:
+            return self.symbols[0], "veille"
+        return "", ""
+
+    def _focus_chart(self) -> dict[str, Any]:
+        """Données d'affichage du graphique live. Aucune décision de trading."""
+        symbol, etat = self._focus_symbol()
+        snap = self.markets.get(symbol) if symbol else None
+        candles = []
+        if snap is not None:
+            for candle in snap.candles_m1[-90:]:
+                candles.append(
+                    {
+                        "t": candle.open_time,
+                        "o": candle.open,
+                        "h": candle.high,
+                        "l": candle.low,
+                        "c": candle.close,
+                        "v": candle.volume,
+                    }
+                )
+        signal = self.pending_signals.get(symbol) if symbol else None
+        fib = None
+        signal_time = None
+        if signal is not None and snap is not None:
+            fib = compute_fib(signal, snap.candles_m1, live_price=snap.last_price).as_dict()
+            signal_time = signal.candle.open_time
+        pos = self.positions.get(symbol) if symbol else None
+        exit_mark = None
+        if symbol and pos is None:
+            for trade in self.journal.recent_trades(20):
+                if trade.get("symbol") == symbol and trade.get("exit_price"):
+                    exit_mark = {
+                        "price": trade.get("exit_price"),
+                        "time": trade.get("closed_ms"),
+                        "reason": trade.get("reason") or trade.get("status") or "",
+                        "entry": trade.get("entry_price"),
+                    }
+                    break
+        book = snap.book if snap is not None else None
+        return {
+            "symbol": symbol,
+            "etat": etat,
+            "candles": candles,
+            "fib": fib,
+            "signal_time": signal_time,
+            "entry": pos.entry_price if pos else (exit_mark or {}).get("entry"),
+            "tp": pos.tp_price if pos else None,
+            "sl": pos.sl_price if pos else None,
+            "exit": exit_mark,
+            "last": snap.last_price if snap is not None else None,
+            "spread": book.spread_pct if book else None,
+            "bid": book.bid if book else None,
+            "ask": book.ask if book else None,
+            "bid_qty": book.bid_qty if book else None,
+            "ask_qty": book.ask_qty if book else None,
+        }
 
     def _coin_rows(self) -> list[dict[str, str]]:
         rows = self.coins.rows()

@@ -8,106 +8,510 @@ const AGENTS = [
   { key: "sortie", label: "Sortie" },
   { key: "maitre", label: "Maître" },
 ];
+const FLIERS = [
+  { key: "scout", label: "SCOUT" },
+  { key: "filtre", label: "FILTRE" },
+  { key: "marche", label: "MARCHÉ" },
+  { key: "tendance", label: "TENDANCE" },
+  { key: "fibonacci", label: "FIBONACCI" },
+  { key: "risque", label: "RISQUE" },
+  { key: "sortie", label: "SORTIE" },
+];
 
 const canvas = document.getElementById("stage");
 const ctx = canvas.getContext("2d");
 let state = null;
-let t0 = performance.now();
+const masterImg = new Image();
+const agentImg = new Image();
+masterImg.src = "/static/heads/grokbot-head.png";
+agentImg.src = "/static/heads/nouveau-projet-head.png";
+let masterSprite = null;
+let agentSprite = null;
+
+function prepareHead(img) {
+  // Les yeux des fichiers sont des découpes transparentes. On les rend blancs
+  // sans recolorer ni déformer la silhouette.
+  const c = document.createElement("canvas");
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const g = c.getContext("2d");
+  g.drawImage(img, 0, 0);
+  const image = g.getImageData(0, 0, c.width, c.height);
+  const d = image.data;
+  const w = c.width;
+  const h = c.height;
+  const exterior = new Uint8Array(w * h);
+  const stack = [];
+  for (let x = 0; x < w; x++) stack.push(x, 0, x, h - 1);
+  for (let y = 0; y < h; y++) stack.push(0, y, w - 1, y);
+  while (stack.length) {
+    const y = stack.pop();
+    const x = stack.pop();
+    if (x < 0 || y < 0 || x >= w || y >= h) continue;
+    const i = y * w + x;
+    if (exterior[i] || d[i * 4 + 3] >= 20) continue;
+    exterior[i] = 1;
+    stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+  }
+  for (let i = 0; i < w * h; i++) {
+    if (!exterior[i] && d[i * 4 + 3] < 20) {
+      d[i * 4] = 255;
+      d[i * 4 + 1] = 255;
+      d[i * 4 + 2] = 255;
+      d[i * 4 + 3] = 255;
+    }
+  }
+  g.putImageData(image, 0, 0);
+  return c;
+}
+
+function headSprite(img, which) {
+  if (!img.complete || !img.naturalWidth) return null;
+  if (which === "master") {
+    if (!masterSprite) masterSprite = prepareHead(img);
+    return masterSprite;
+  }
+  if (!agentSprite) agentSprite = prepareHead(img);
+  return agentSprite;
+}
+
+const flights = FLIERS.map((agent, i) => ({
+  key: agent.key,
+  label: agent.label,
+  period: 1280 + (i % 5) * 140,
+  offset: i * 210,
+  trail: [],
+  bubbleUntil: 0,
+  bubble: null,
+  seenPulse: 0,
+  flashUntil: 0,
+}));
+let masterFlashUntil = 0;
+let chartGeom = null;
 
 function resize() {
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const w = canvas.clientWidth;
-  const h = Math.max(420, Math.round(w * 0.52));
-  canvas.width = Math.round(w * ratio);
-  canvas.height = Math.round(h * ratio);
+  const h = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.round(w * ratio));
+  canvas.height = Math.max(1, Math.round(h * ratio));
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
 }
 window.addEventListener("resize", resize);
 resize();
 
-function agentColor(agent) {
-  if (!agent) return "#8ea0c0";
-  const s = (agent.state || "").toLowerCase();
-  if (s.includes("refus") || s.includes("emergency")) return "#ff5d73";
-  if (s.includes("achat") || s.includes("oui") || s.includes("vente") || s.includes("oco")) return "#3dffb0";
-  if (s.includes("scan") || s.includes("travail")) return "#4de2ff";
-  return "#e8c872";
+function emaSeries(values, period) {
+  if (values.length < period) return [];
+  const k = 2 / (period + 1);
+  let prev = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  const out = new Array(period - 1).fill(null);
+  out.push(prev);
+  for (let i = period; i < values.length; i++) {
+    prev = values[i] * k + prev * (1 - k);
+    out.push(prev);
+  }
+  return out;
+}
+
+function verdictOf(info) {
+  const s = ((info && info.state) || "").toLowerCase();
+  if (!info) return { yes: null, text: "…" };
+  if (s.includes("refus") || s.includes("emergency") || s === "non") return { yes: false, text: "NON" };
+  if (s.includes("oui") || s.includes("achat") || s.includes("vente") || s.includes("oco") || s.includes("move")) {
+    return { yes: true, text: "OUI" };
+  }
+  if (s.includes("scan") || s.includes("travail") || s.includes("veille")) return { yes: null, text: s ? s.toUpperCase() : "…" };
+  return { yes: null, text: (info.state || "…").toUpperCase() };
+}
+
+function shortReason(info) {
+  const raw = (info && info.detail) || "en vol";
+  return raw.length > 42 ? raw.slice(0, 40) + "…" : raw;
+}
+
+function layout(w, h) {
+  const mobile = w < 760;
+  const chart = mobile
+    ? { x: 10, y: 10, w: w - 20, h: Math.round(h * 0.62) }
+    : { x: 18, y: 16, w: w - 36, h: Math.round(h * 0.58) };
+  const masterSize = mobile ? Math.min(118, w * 0.32) : Math.min(168, h * 0.24);
+  const master = mobile
+    ? { x: w * 0.5, y: Math.min(h - masterSize * 0.62, chart.y + chart.h + masterSize * 0.52), size: masterSize }
+    : { x: w * 0.5, y: Math.min(h - masterSize * 0.62, chart.y + chart.h + masterSize * 0.58), size: masterSize };
+  return { mobile, chart, master };
+}
+
+function priceY(chart, price, min, max) {
+  const top = chart.y + 28;
+  const bot = chart.y + chart.h * 0.74;
+  return bot - ((price - min) / (max - min || 1)) * (bot - top);
+}
+
+function drawChart(chart, focus, now) {
+  chartGeom = { chart, levels: {} };
+  ctx.save();
+  ctx.fillStyle = "#08101c";
+  ctx.strokeStyle = "rgba(120,170,255,.22)";
+  ctx.lineWidth = 1;
+  roundRect(chart.x, chart.y, chart.w, chart.h, 16);
+  ctx.fill();
+  ctx.stroke();
+
+  const symbol = (focus && focus.symbol) || "—";
+  const etat = (focus && focus.etat) || "";
+  const compact = chart.w < 520;
+  ctx.fillStyle = "#e8eefc";
+  ctx.font = compact ? "700 13px sans-serif" : "700 16px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText(symbol, chart.x + 12, chart.y + 20);
+  const symbolW = ctx.measureText(symbol).width;
+  ctx.fillStyle = "#8ea0c0";
+  ctx.font = "600 11px sans-serif";
+  if (compact) {
+    ctx.fillText((etat ? etat + " · " : "") + "M1", chart.x + 12, chart.y + 36);
+  } else {
+    ctx.fillText((etat ? etat + " · " : "") + "M1", chart.x + 24 + symbolW, chart.y + 20);
+  }
+  if (focus && focus.last != null) {
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#e8c872";
+    ctx.font = compact ? "600 11px sans-serif" : "600 12px sans-serif";
+    ctx.fillText(Number(focus.last).toFixed(8), chart.x + chart.w - 12, compact ? chart.y + 36 : chart.y + 20);
+  }
+
+  const candles = (focus && focus.candles) || [];
+  if (candles.length < 2) {
+    ctx.fillStyle = "#8ea0c0";
+    ctx.textAlign = "center";
+    ctx.font = "600 13px sans-serif";
+    ctx.fillText("En attente des bougies M1…", chart.x + chart.w / 2, chart.y + chart.h / 2);
+    ctx.restore();
+    chartGeom.levels = defaultLevels(chart);
+    return;
+  }
+
+  const fib = focus.fib;
+  const marks = [focus.entry, focus.tp, focus.sl, focus.exit && focus.exit.price].filter((v) => v != null);
+  const fibVals = fib ? [fib.L, fib.H, fib.zone_low, fib.zone_high, fib["50"], fib["61.8"], fib["78.6"]].filter((v) => v != null) : [];
+  let min = Math.min(...candles.map((c) => c.l), ...marks, ...fibVals);
+  let max = Math.max(...candles.map((c) => c.h), ...marks, ...fibVals);
+  const pad = (max - min) * 0.08 || max * 0.01 || 1;
+  min -= pad;
+  max += pad;
+  const plotX = chart.x + 8;
+  const plotW = chart.w - 16;
+  const slot = plotW / candles.length;
+  const closes = candles.map((c) => c.c);
+  const ema9 = emaSeries(closes, 9);
+  const ema21 = emaSeries(closes, 21);
+  const maxVol = Math.max(...candles.map((c) => c.v), 1);
+  const volTop = chart.y + chart.h * 0.78;
+  const volBot = chart.y + chart.h - 8;
+
+  if (fib && fib.zone_low != null && fib.zone_high != null) {
+    const y1 = priceY(chart, fib.zone_high, min, max);
+    const y2 = priceY(chart, fib.zone_low, min, max);
+    ctx.fillStyle = "rgba(61,255,176,.12)";
+    ctx.fillRect(plotX, Math.min(y1, y2), plotW, Math.abs(y2 - y1));
+    chartGeom.levels.fib = (y1 + y2) / 2;
+  }
+
+  function hline(price, color, label) {
+    if (price == null) return null;
+    const y = priceY(chart, price, min, max);
+    ctx.strokeStyle = color;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(plotX, y);
+    ctx.lineTo(plotX + plotW, y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = color;
+    ctx.font = "600 10px sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(label, plotX + 4, y - 3);
+    return y;
+  }
+  if (fib) {
+    chartGeom.levels.H = hline(fib.H, "#e8c872", "H");
+    chartGeom.levels.L = hline(fib.L, "#8ea0c0", "L");
+    hline(fib["61.8"], "#3dffb0", "61,8");
+    hline(fib["78.6"], "#ff5d73", "78,6");
+    if (fib.zone === "V2") hline(fib["50"], "#9b8cff", "50");
+    else hline(fib["38.2"], "#4de2ff", "38,2");
+  }
+  chartGeom.levels.entry = hline(focus.entry, "#4de2ff", "entrée");
+  chartGeom.levels.tp = hline(focus.tp, "#3dffb0", "TP");
+  chartGeom.levels.sl = hline(focus.sl, "#ff5d73", "SL");
+
+  candles.forEach((c, i) => {
+    const x = plotX + i * slot + slot * 0.5;
+    const up = c.c >= c.o;
+    const color = up ? "#3dffb0" : "#ff5d73";
+    const yH = priceY(chart, c.h, min, max);
+    const yL = priceY(chart, c.l, min, max);
+    const yO = priceY(chart, c.o, min, max);
+    const yC = priceY(chart, c.c, min, max);
+    ctx.strokeStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, yH);
+    ctx.lineTo(x, yL);
+    ctx.stroke();
+    const bodyTop = Math.min(yO, yC);
+    const bodyH = Math.max(1.5, Math.abs(yC - yO));
+    ctx.fillStyle = color;
+    ctx.fillRect(x - Math.max(1.2, slot * 0.28), bodyTop, Math.max(2.2, slot * 0.56), bodyH);
+    const vh = ((c.v / maxVol) * (volBot - volTop));
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(x - Math.max(1, slot * 0.28), volBot - vh, Math.max(2, slot * 0.56), vh);
+    ctx.globalAlpha = 1;
+    if (focus.signal_time && c.t === focus.signal_time) {
+      ctx.strokeStyle = "#e8c872";
+      ctx.strokeRect(x - slot * 0.42, yH - 3, slot * 0.84, yL - yH + 6);
+      ctx.fillStyle = "#e8c872";
+      ctx.font = "700 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SIGNAL", x, yH - 6);
+      chartGeom.levels.signal = { x, y: (yH + yL) / 2 };
+    }
+    if (focus.exit && focus.exit.time && Math.abs((focus.exit.time || 0) - c.t) < 60000) {
+      ctx.fillStyle = "#e8c872";
+      ctx.beginPath();
+      ctx.arc(x, priceY(chart, focus.exit.price, min, max), 4, 0, Math.PI * 2);
+      ctx.fill();
+      chartGeom.levels.exit = { x, y: priceY(chart, focus.exit.price, min, max) };
+    }
+  });
+
+  function strokeEma(series, color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    let started = false;
+    series.forEach((v, i) => {
+      if (v == null) return;
+      const x = plotX + i * slot + slot * 0.5;
+      const y = priceY(chart, v, min, max);
+      if (!started) { ctx.moveTo(x, y); started = true; }
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.lineWidth = 1;
+  }
+  strokeEma(ema9, "#4de2ff");
+  strokeEma(ema21, "#e8c872");
+  chartGeom.levels.ema = priceY(chart, ema9[ema9.length - 1] || closes[closes.length - 1], min, max);
+  chartGeom.levels.volume = (volTop + volBot) / 2;
+  chartGeom.levels.depthX = chart.x + chart.w - 28;
+  chartGeom.levels.depthY = chart.y + chart.h * 0.42;
+  chartGeom.levels.scanY = chart.y + chart.h * 0.38;
+
+  // Bande spread / profondeur, zone de travail du FILTRE.
+  ctx.fillStyle = "rgba(77,226,255,.08)";
+  ctx.fillRect(chart.x + chart.w - 46, chart.y + 32, 36, chart.h * 0.4);
+  ctx.fillStyle = "#4de2ff";
+  ctx.font = "600 9px sans-serif";
+  ctx.textAlign = "center";
+  const spread = focus.spread == null ? "—" : Number(focus.spread).toFixed(3) + "%";
+  ctx.fillText("spread", chart.x + chart.w - 28, chart.y + 44);
+  ctx.fillText(spread, chart.x + chart.w - 28, chart.y + 56);
+
+  const emaLabelY = chart.w < 520 ? chart.y + 50 : chart.y + 36;
+  ctx.fillStyle = "#8ea0c0";
+  ctx.font = "600 10px sans-serif";
+  ctx.textAlign = "left";
+  ctx.fillText("EMA9", plotX + 4, emaLabelY);
+  ctx.fillStyle = "#e8c872";
+  ctx.fillText("EMA21", plotX + 40, emaLabelY);
+  ctx.restore();
+}
+
+function defaultLevels(chart) {
+  return {
+    volume: chart.y + chart.h * 0.86,
+    fib: chart.y + chart.h * 0.42,
+    ema: chart.y + chart.h * 0.32,
+    depthX: chart.x + chart.w - 28,
+    depthY: chart.y + chart.h * 0.4,
+    scanY: chart.y + chart.h * 0.36,
+    entry: chart.y + chart.h * 0.48,
+    tp: chart.y + chart.h * 0.28,
+    sl: chart.y + chart.h * 0.62,
+  };
+}
+
+function workPoint(flight, chart, levels, now) {
+  const t = now / 1000;
+  const bob = Math.sin(t * 9 + flight.offset) * 6;
+  const drift = Math.sin(t * 5 + flight.offset) * 10;
+  const midX = chart.x + chart.w * 0.5;
+  if (flight.key === "scout") return { x: chart.x + chart.w * 0.38 + drift, y: (levels.volume || chart.y + chart.h * 0.86) + bob };
+  if (flight.key === "fibonacci") return { x: chart.x + chart.w * 0.58 + drift, y: (levels.fib || chart.y + chart.h * 0.42) + bob };
+  if (flight.key === "tendance") return { x: chart.x + chart.w * 0.7 + drift, y: (levels.ema || chart.y + chart.h * 0.32) + bob };
+  if (flight.key === "filtre") return { x: (levels.depthX || chart.x + chart.w - 28) + Math.sin(t * 6) * 4, y: (levels.depthY || chart.y + chart.h * 0.4) + bob };
+  if (flight.key === "marche") {
+    const sweep = (Math.sin(t * 2.4 + flight.offset) + 1) / 2;
+    return { x: chart.x + chart.w * (0.16 + sweep * 0.68), y: (levels.scanY || chart.y + chart.h * 0.36) + bob };
+  }
+  if (flight.key === "risque") return { x: chart.x + chart.w * 0.74 + drift, y: (levels.entry || chart.y + chart.h * 0.5) + bob };
+  const exitY = levels.tp || levels.sl || chart.y + chart.h * 0.3;
+  return { x: chart.x + chart.w * 0.8 + drift * 0.6, y: exitY + bob };
+}
+
+function ease(u) {
+  return u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+}
+
+function homePoint(master, index) {
+  // Les agents reviennent sous le Maître, pour laisser les yeux visibles.
+  const spread = (index - 3) * Math.max(16, master.size * 0.2);
+  return { x: master.x + spread, y: master.y + master.size * 0.46 };
+}
+
+function flightPose(flight, home, target, now) {
+  const cycle = ((now + flight.offset) % flight.period) / flight.period;
+  let x;
+  let y;
+  let phase;
+  if (cycle < 0.34) {
+    phase = "up";
+    const u = ease(cycle / 0.34);
+    x = home.x + (target.x - home.x) * u;
+    y = home.y + (target.y - home.y) * u - Math.sin(u * Math.PI) * 28;
+  } else if (cycle < 0.58) {
+    phase = "work";
+    const u = (cycle - 0.34) / 0.24;
+    x = target.x + Math.sin(u * Math.PI * 2) * 8;
+    y = target.y + Math.cos(u * Math.PI * 2) * 5;
+  } else if (cycle < 0.92) {
+    phase = "down";
+    const u = ease((cycle - 0.58) / 0.34);
+    x = target.x + (home.x - target.x) * u;
+    y = target.y + (home.y - target.y) * u + Math.sin(u * Math.PI) * 18;
+  } else {
+    phase = "report";
+    const u = (cycle - 0.92) / 0.08;
+    x = home.x + Math.sin(u * Math.PI * 2) * 10;
+    y = home.y - 8 + Math.cos(u * Math.PI * 2) * 4;
+  }
+  return { x, y, phase, cycle };
+}
+
+function drawHead(img, x, y, size, alpha, which) {
+  const sprite = headSprite(img, which || "agent");
+  if (!sprite) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(sprite, x - size / 2, y - size / 2, size, size);
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
 }
 
 function draw(now) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
   ctx.clearRect(0, 0, w, h);
-  const cx = w / 2;
-  const cy = h / 2;
-  const t = (now - t0) / 1000;
+  const scene = layout(w, h);
+  const focus = state && state.focus_chart;
+  drawChart(scene.chart, focus, now);
+  const levels = (chartGeom && chartGeom.levels) || defaultLevels(scene.chart);
 
-  // charts background ribbons
+  const pulse = 1 + Math.sin(now / 280) * 0.035;
+  const flash = now < masterFlashUntil;
+  const size = scene.master.size * pulse;
   ctx.save();
-  ctx.globalAlpha = 0.18;
-  ctx.strokeStyle = "#4de2ff";
+  const glow = ctx.createRadialGradient(scene.master.x, scene.master.y, size * 0.2, scene.master.x, scene.master.y, size * 0.72);
+  glow.addColorStop(0, flash ? "rgba(255,255,255,.35)" : "rgba(190,230,255,.22)");
+  glow.addColorStop(1, "rgba(190,230,255,0)");
+  ctx.fillStyle = glow;
   ctx.beginPath();
-  for (let x = 0; x < w; x += 4) {
-    const y = cy + Math.sin(x * 0.02 + t * 1.6) * 28 + Math.sin(x * 0.01 - t) * 12;
-    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  }
+  ctx.arc(scene.master.x, scene.master.y, size * 0.72, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowColor = flash ? "rgba(255,255,255,.95)" : "rgba(210,240,255,.95)";
+  ctx.shadowBlur = flash ? 36 : 20;
+  ctx.strokeStyle = flash ? "rgba(255,255,255,.95)" : "rgba(220,245,255,.9)";
+  ctx.lineWidth = flash ? 3 : 2;
+  ctx.beginPath();
+  ctx.arc(scene.master.x, scene.master.y, size * 0.5, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
-
-  // sphere
-  const pulse = 1 + Math.sin(t * 3) * 0.03;
-  const r = Math.min(w, h) * 0.13 * pulse;
-  const grd = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r);
-  grd.addColorStop(0, "#fff4c8");
-  grd.addColorStop(0.35, "#e8c872");
-  grd.addColorStop(0.75, "#3a2c10");
-  grd.addColorStop(1, "rgba(10,14,24,0)");
-  ctx.beginPath();
-  ctx.fillStyle = grd;
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.strokeStyle = "rgba(232,200,114,.55)";
-  ctx.lineWidth = 2;
-  ctx.arc(cx, cy, r + 10 + Math.sin(t * 4) * 3, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = "#1a1408";
-  ctx.font = "700 13px sans-serif";
+  drawHead(masterImg, scene.master.x, scene.master.y, size, 1, "master");
+  ctx.fillStyle = "#e8eefc";
+  ctx.font = "700 12px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("SFK", cx, cy + 4);
+  ctx.fillText("MAÎTRE", scene.master.x, scene.master.y + size * 0.58);
 
-  AGENTS.forEach((agent, i) => {
-    const info = state && state.agents ? state.agents[agent.key] : null;
-    const base = (Math.PI * 2 * i) / AGENTS.length - Math.PI / 2;
-    const orbit = Math.min(w, h) * 0.34;
-    const work = Math.sin(t * 7 + i * 0.9);
-    const radial = orbit + work * 26;
-    const ang = base + Math.sin(t * 1.4 + i) * 0.08;
-    const x = cx + Math.cos(ang) * radial;
-    const y = cy + Math.sin(ang) * radial + Math.sin(t * 8 + i) * 10;
-    const color = agentColor(info);
+  flights.forEach((flight) => {
+    const info = state && state.agents ? state.agents[flight.key] : null;
+    if (info && info.pulse && info.pulse !== flight.seenPulse) {
+      flight.seenPulse = info.pulse;
+    }
+    const target = workPoint(flight, scene.chart, levels, now);
+    const home = homePoint(scene.master, FLIERS.findIndex((a) => a.key === flight.key));
+    const pose = flightPose(flight, home, target, now);
+    flight.trail.push({ x: pose.x, y: pose.y });
+    if (flight.trail.length > 10) flight.trail.shift();
 
-    ctx.beginPath();
-    ctx.strokeStyle = color;
-    ctx.globalAlpha = 0.35;
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    if (pose.phase === "report" && now > flight.bubbleUntil) {
+      const verdict = verdictOf(info);
+      const ms = state && state.latency_ms != null ? Number(state.latency_ms).toFixed(1) : "—";
+      flight.bubble = {
+        text: verdict.text,
+        yes: verdict.yes,
+        reason: shortReason(info),
+        ms,
+      };
+      flight.bubbleAt = now;
+      flight.bubbleUntil = now + 640;
+      flight.flashUntil = now + 280;
+      masterFlashUntil = now + 220;
+    }
 
-    const recently = info && info.pulse && Date.now() - info.pulse < 1200;
-    const size = recently ? 16 : 12;
-    ctx.beginPath();
-    ctx.fillStyle = color;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = recently ? 24 : 10;
-    ctx.arc(x, y, size, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.shadowBlur = 0;
+    flight.trail.forEach((pt, i) => {
+      const alpha = ((i + 1) / flight.trail.length) * 0.28;
+      drawHead(agentImg, pt.x, pt.y, 18 + i, alpha, "agent");
+    });
+    const headSize = pose.phase === "work" ? 34 : 30;
+    drawHead(agentImg, pose.x, pose.y, headSize, 1, "agent");
     ctx.fillStyle = "#e8eefc";
-    ctx.font = "600 12px sans-serif";
-    ctx.fillText(agent.label, x, y + 28);
+    ctx.font = scene.mobile ? "600 9px sans-serif" : "600 11px sans-serif";
+    ctx.textAlign = "center";
+    const labelY = pose.y + headSize * 0.62 + (pose.phase === "report" || pose.phase === "down" && pose.y > scene.master.y ? 8 : 0);
+    ctx.fillText(flight.label, pose.x, labelY);
+
+    const newest = flights
+      .filter((item) => item.bubble && now < item.bubbleUntil)
+      .sort((a, b) => (b.bubbleAt || 0) - (a.bubbleAt || 0))
+      .slice(0, 2)
+      .some((item) => item.key === flight.key);
+    if (flight.bubble && now < flight.bubbleUntil && newest) {
+      const slot = FLIERS.findIndex((a) => a.key === flight.key);
+      const side = slot % 2 === 0 ? -1 : 1;
+      const bx = scene.master.x + side * (scene.master.size * 0.78 + 8);
+      const by = scene.master.y - 28 + (slot % 3) * 18;
+      const bw = scene.mobile ? 108 : 132;
+      ctx.fillStyle = "rgba(8,16,28,.92)";
+      ctx.strokeStyle = flight.bubble.yes === false ? "#ff5d73" : "#3dffb0";
+      roundRect(bx - bw / 2, by - 14, bw, 32, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#e8eefc";
+      ctx.font = "700 10px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(flight.bubble.text + " · " + flight.bubble.ms + " ms", bx, by - 1);
+      ctx.font = "600 9px sans-serif";
+      ctx.fillStyle = "#8ea0c0";
+      ctx.fillText(flight.bubble.reason, bx, by + 12);
+    }
   });
 
   requestAnimationFrame(draw);
