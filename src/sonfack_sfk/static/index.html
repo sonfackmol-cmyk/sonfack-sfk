@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>SONFACK SFK</title>
+  <link rel="stylesheet" href="/static/app.css" />
+  <link rel="icon" href="data:," />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>SONFACK SFK</h1>
+        <p>Binance Spot DEMO · capital bot 100 USDT · achat seul</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="pill" id="modePill">DEMO</div>
+      <div class="pill" id="latPill">Latence —</div>
+      <button id="stopBtn" class="stop">STOP</button>
+      <button id="resumeBtn" class="ghost" hidden>Reprendre</button>
+      <a class="ghost" href="/logout">Sortir</a>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <article><span>Solde bot</span><strong id="kpiCash">—</strong></article>
+    <article><span>Équité bot</span><strong id="kpiEq">—</strong></article>
+    <article><span>Gain du jour</span><strong id="kpiPnl">—</strong></article>
+    <article><span>Objectif</span><strong>+30 USDT</strong></article>
+    <article><span>Flux</span><strong id="kpiFlux">—</strong></article>
+  </section>
+
+  <section class="stage-wrap">
+    <canvas id="stage" width="1200" height="640"></canvas>
+    <div class="stage-caption">Les 8 agents travaillent en continu autour du noyau. Les impulsions suivent les événements réels.</div>
+  </section>
+
+  <section class="grid">
+    <article class="panel">
+      <h2>Marchés scannés</h2>
+      <div class="table-wrap"><table id="scanTable"><thead><tr><th>Paire</th><th>Prix</th><th>Ratio</th><th>Spread</th><th>État</th></tr></thead><tbody></tbody></table></div>
+    </article>
+    <article class="panel">
+      <h2>Positions</h2>
+      <div class="table-wrap"><table id="posTable"><thead><tr><th>Paire</th><th>Entrée</th><th>Dernier</th><th>PnL</th><th>TP / SL</th></tr></thead><tbody></tbody></table></div>
+    </article>
+    <article class="panel wide">
+      <h2>Graphiques en direct</h2>
+      <div id="charts" class="charts"></div>
+    </article>
+    <article class="panel">
+      <h2>Trades</h2>
+      <div class="table-wrap"><table id="tradeTable"><thead><tr><th>Paire</th><th>Statut</th><th>PnL</th><th>Raison</th></tr></thead><tbody></tbody></table></div>
+    </article>
+    <article class="panel">
+      <h2>Refus</h2>
+      <div class="table-wrap"><table id="rejTable"><thead><tr><th>Agent</th><th>Paire</th><th>Raison</th></tr></thead><tbody></tbody></table></div>
+    </article>
+    <article class="panel wide">
+      <h2>État des agents</h2>
+      <div id="agentCards" class="agent-cards"></div>
+    </article>
+    <article class="panel wide">
+      <h2>Journal live</h2>
+      <ul id="eventList" class="events"></ul>
+    </article>
+  </section>
+  <p class="banner" id="banner"></p>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+{
+  "updated_at": "2026-12-22T00:00:00Z",
+  "quote": "USDT",
+  "note": "Liste des meme coins USDT. Vérifiée chaque jour contre exchangeInfo. Une paire absente, suspendue ou retirée est ignorée.",
+  "symbols": [
+    "DOGEUSDT",
+    "SHIBUSDT",
+    "PEPEUSDT",
+    "FLOKIUSDT",
+    "BONKUSDT",
+    "WIFUSDT",
+    "MEMEUSDT",
+    "BOMEUSDT",
+    "NEIROUSDT",
+    "TURBOUSDT",
+    "PEOPLEUSDT",
+    "1000SATSUSDT",
+    "1000CHEEMSUSDT",
+    "1MBABYDOGEUSDT",
+    "1000CATUSDT",
+    "PENGUUSDT",
+    "TRUMPUSDT",
+    "DOGSUSDT",
+    "HMSTRUSDT",
+    "NOTUSDT",
+    "BANANAS31USDT",
+    "BROCCOLI714USDT",
+    "MUBARAKUSDT",
+    "TSTUSDT",
+    "ORDIUSDT",
+    "ACTUSDT"
+  ]
+}
