@@ -75,8 +75,8 @@ TREND_EMA_FAST = 9
 TREND_EMA_SLOW = 21
 TREND_EMA_M15 = 50
 
-# Stratégie unique : repli Fibonacci V2. ZONE = V1 ou V2, choisie au backtest.
-FIB_ZONE = "V1"
+# Stratégie unique : repli Fibonacci V2. ZONE choisie sur les 4 premiers mois : V2.
+FIB_ZONE = "V2"
 FIB_LOOKBACK = 20
 FIB_MIN_IMPULSE_PCT = 2.0
 FIB_LEVEL_382 = 0.382

@@ -143,7 +143,7 @@ function renderTables(s) {
   }
   const zoneLine = document.getElementById("zoneLine");
   if (zoneLine) {
-    zoneLine.textContent = s.zone || "ZONE : V1 (38,2 % – 61,8 %)";
+    zoneLine.textContent = s.zone || "ZONE : V2 (50 % – 61,8 %)";
   }
   document.getElementById("resumeBtn").hidden = !s.buys_halted;
 

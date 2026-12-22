@@ -61,7 +61,7 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 | L ensuite : plus bas des 20 bougies avant H | `fibonacci.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
 | Impulsion (H − L) / L ≥ 2 % | `fibonacci.py` `compute_fib`, `FIB_MIN_IMPULSE_PCT` | `test_fib_c_impulse_requires_two_percent` |
 | Niveaux 38,2 / 50 / 61,8 / 78,6. Niveau = H − ratio × (H − L) | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels` |
-| ZONE V1 = 38,2–61,8 %. ZONE V2 = 50–61,8 %. Paramètre `FIB_ZONE` | `config.py` `fib_zone`, `fibonacci.py` `zone_bounds` | `test_fib_zone_v1_and_v2_bounds` |
+| ZONE V1 = 38,2–61,8 %. ZONE V2 = 50–61,8 %. Paramètre `FIB_ZONE`. Live après le choix des 4 premiers mois : V2 | `config.py` `fib_zone`, `fibonacci.py` `zone_bounds` | `test_fib_zone_v1_and_v2_bounds` |
 | Le bas du repli doit toucher la zone : le plus bas après H atteint le haut de la zone. Un bas sous 61,8 % a traversé la zone ; l'annulation reste sous 78,6 % | `fibonacci.py` `compute_fib` | `test_fib_e_price_must_reenter_zone`, `test_fib_pullback_low_must_touch_the_active_zone` |
 | ENTRÉE : bougie M1 verte, clôture au-dessus du haut précédent, clôture ≥ 61,8 % et sous H | `fibonacci.py` `_check_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618`, `test_fib_entry_close_must_stay_below_h` |
 | Annulation : prix sous 78,6 %, 10 bougies après H sans entrée, ou pas de H confirmé 10 bougies après le signal | `fibonacci.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_g_expires_10_candles_after_peak`, `test_fib_cancel_if_no_confirmed_high_10_candles_after_signal` |

@@ -1,127 +1,62 @@
 {
-  "strategie": "repli Fibonacci uniquement",
-  "fenetres": {
-    "six_mois": {
-      "periode": "6 mois 2026-06-01 → 2026-12-21 (archives data.binance.vision, klines mainnet)",
-      "strategie": "repli Fibonacci uniquement",
+  "strategie": "repli Fibonacci V2",
+  "critere_choix": "PnL net des 4 premiers mois, égalité : V1",
+  "zone_choisie": "V2",
+  "zone_autre": "V1",
+  "gate_deploiement": {
+    "gain_net_positif": false,
+    "profit_factor_sup_1_2": false,
+    "baisse_max_sous_10": true,
+    "passe": false
+  },
+  "quatre_mois": {
+    "V1": {
+      "periode": "4 mois 2026-06-01 → 2026-09-30 zone V1 (archives data.binance.vision, klines mainnet)",
+      "strategie": "repli Fibonacci V2",
+      "zone": "V1",
+      "glissement": "0,05 %",
       "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
       "note_carnet": "Spread et profondeur historiques indisponibles dans les klines. Ces deux contrôles FILTRE restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT.",
       "frais": "0,1 % par ordre",
-      "trades": 556,
-      "win_rate_pct": 39.93,
-      "pnl_net_usdt": -25.3402,
-      "max_drawdown_pct": 25.89,
-      "profit_factor": 0.638,
+      "trades": 513,
+      "win_rate_pct": 32.75,
+      "pnl_net_usdt": -44.6558,
+      "max_drawdown_pct": 44.94,
+      "profit_factor": 0.432,
       "sorties": {
         "SL": {
-          "trades": 130,
-          "pnl_net_usdt": -44.1194
+          "trades": 158,
+          "pnl_net_usdt": -55.1753
         },
         "SL_SUIVI": {
-          "trades": 37,
-          "pnl_net_usdt": 0.7363
+          "trades": 38,
+          "pnl_net_usdt": 0.3758
         },
         "TIMEOUT_15M": {
-          "trades": 334,
-          "pnl_net_usdt": -9.3988
+          "trades": 274,
+          "pnl_net_usdt": -10.8701
         },
         "TP": {
-          "trades": 55,
-          "pnl_net_usdt": 27.4417
+          "trades": 43,
+          "pnl_net_usdt": 21.0137
         }
       },
-      "equity_finale": 74.6598,
-      "rejets_par_agent": {
-        "SCOUT_SIGNAUX": 255135,
-        "FIBONACCI": 171951,
-        "FILTRE": 4719,
-        "MARCHÉ": 3323,
-        "TENDANCE": 2037,
-        "MAÎTRE": 6231,
-        "RISQUE": 157
-      },
-      "par_setup": {
-        "FIB": {
-          "trades": 556,
-          "wins": 222,
-          "pnl_net_usdt": -25.3402,
-          "win_rate_pct": 39.93
-        }
-      },
-      "symboles": [
-        "DOGEUSDT",
-        "SHIBUSDT",
-        "PEPEUSDT",
-        "FLOKIUSDT",
-        "BONKUSDT",
-        "WIFUSDT",
-        "MEMEUSDT",
-        "BOMEUSDT",
-        "NEIROUSDT",
-        "TURBOUSDT",
-        "PEOPLEUSDT",
-        "1000SATSUSDT",
-        "1000CHEEMSUSDT",
-        "1MBABYDOGEUSDT",
-        "1000CATUSDT",
-        "PENGUUSDT",
-        "TRUMPUSDT",
-        "DOGSUSDT",
-        "HMSTRUSDT",
-        "NOTUSDT",
-        "BANANAS31USDT",
-        "BROCCOLI714USDT",
-        "MUBARAKUSDT",
-        "TSTUSDT",
-        "ORDIUSDT",
-        "ACTUSDT"
-      ]
-    },
-    "quatre_mois": {
-      "periode": "4 mois 2026-06-01 → 2026-09-30 (archives data.binance.vision, klines mainnet)",
-      "strategie": "repli Fibonacci uniquement",
-      "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
-      "note_carnet": "Spread et profondeur historiques indisponibles dans les klines. Ces deux contrôles FILTRE restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT.",
-      "frais": "0,1 % par ordre",
-      "trades": 442,
-      "win_rate_pct": 42.31,
-      "pnl_net_usdt": -17.1704,
-      "max_drawdown_pct": 18.1,
-      "profit_factor": 0.694,
-      "sorties": {
-        "SL": {
-          "trades": 114,
-          "pnl_net_usdt": -38.6894
-        },
-        "SL_SUIVI": {
-          "trades": 32,
-          "pnl_net_usdt": 0.6368
-        },
-        "TIMEOUT_15M": {
-          "trades": 247,
-          "pnl_net_usdt": -3.566
-        },
-        "TP": {
-          "trades": 49,
-          "pnl_net_usdt": 24.4481
-        }
-      },
-      "equity_finale": 82.8296,
+      "equity_finale": 55.3442,
       "rejets_par_agent": {
         "SCOUT_SIGNAUX": 156234,
-        "FIBONACCI": 104928,
-        "FILTRE": 3277,
-        "MARCHÉ": 2208,
-        "TENDANCE": 1286,
-        "MAÎTRE": 4403,
-        "RISQUE": 118
+        "FIBONACCI": 111807,
+        "FILTRE": 2552,
+        "TENDANCE": 1101,
+        "MAÎTRE": 3169,
+        "MARCHÉ": 25,
+        "RISQUE": 135
       },
       "par_setup": {
         "FIB": {
-          "trades": 442,
-          "wins": 187,
-          "pnl_net_usdt": -17.1704,
-          "win_rate_pct": 42.31
+          "trades": 513,
+          "wins": 168,
+          "pnl_net_usdt": -44.6558,
+          "win_rate_pct": 32.75
         }
       },
       "symboles": [
@@ -153,51 +88,53 @@
         "ACTUSDT"
       ]
     },
-    "deux_mois": {
-      "periode": "2 mois 2026-10-22 → 2026-12-21 (archives data.binance.vision, klines mainnet)",
-      "strategie": "repli Fibonacci uniquement",
+    "V2": {
+      "periode": "4 mois 2026-06-01 → 2026-09-30 zone V2 (archives data.binance.vision, klines mainnet)",
+      "strategie": "repli Fibonacci V2",
+      "zone": "V2",
+      "glissement": "0,05 %",
       "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
       "note_carnet": "Spread et profondeur historiques indisponibles dans les klines. Ces deux contrôles FILTRE restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT.",
       "frais": "0,1 % par ordre",
-      "trades": 86,
-      "win_rate_pct": 27.91,
-      "pnl_net_usdt": -6.5304,
-      "max_drawdown_pct": 6.61,
-      "profit_factor": 0.384,
+      "trades": 303,
+      "win_rate_pct": 34.98,
+      "pnl_net_usdt": -22.2205,
+      "max_drawdown_pct": 22.47,
+      "profit_factor": 0.514,
       "sorties": {
         "SL": {
-          "trades": 13,
-          "pnl_net_usdt": -4.4119
+          "trades": 95,
+          "pnl_net_usdt": -33.175
         },
         "SL_SUIVI": {
-          "trades": 3,
-          "pnl_net_usdt": 0.0597
+          "trades": 19,
+          "pnl_net_usdt": 0.1879
         },
         "TIMEOUT_15M": {
-          "trades": 65,
-          "pnl_net_usdt": -4.6729
+          "trades": 160,
+          "pnl_net_usdt": -3.4054
         },
         "TP": {
-          "trades": 5,
-          "pnl_net_usdt": 2.4947
+          "trades": 29,
+          "pnl_net_usdt": 14.172
         }
       },
-      "equity_finale": 93.4696,
+      "equity_finale": 77.7795,
       "rejets_par_agent": {
-        "SCOUT_SIGNAUX": 255135,
-        "FIBONACCI": 50591,
-        "FILTRE": 1302,
-        "MARCHÉ": 1014,
-        "TENDANCE": 687,
-        "MAÎTRE": 1625,
-        "RISQUE": 40
+        "SCOUT_SIGNAUX": 156234,
+        "FIBONACCI": 112024,
+        "FILTRE": 1401,
+        "TENDANCE": 625,
+        "MAÎTRE": 1729,
+        "MARCHÉ": 18,
+        "RISQUE": 27
       },
       "par_setup": {
         "FIB": {
-          "trades": 86,
-          "wins": 24,
-          "pnl_net_usdt": -6.5304,
-          "win_rate_pct": 27.91
+          "trades": 303,
+          "wins": 106,
+          "pnl_net_usdt": -22.2205,
+          "win_rate_pct": 34.98
         }
       },
       "symboles": [
@@ -229,5 +166,239 @@
         "ACTUSDT"
       ]
     }
+  },
+  "validation_deux_mois": {
+    "periode": "2 mois 2026-10-22 → 2026-12-21 zone V2 (archives data.binance.vision, klines mainnet)",
+    "strategie": "repli Fibonacci V2",
+    "zone": "V2",
+    "glissement": "0,05 %",
+    "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
+    "note_carnet": "Spread et profondeur historiques indisponibles dans les klines. Ces deux contrôles FILTRE restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT.",
+    "frais": "0,1 % par ordre",
+    "trades": 75,
+    "win_rate_pct": 20.0,
+    "pnl_net_usdt": -9.2182,
+    "max_drawdown_pct": 9.34,
+    "profit_factor": 0.288,
+    "sorties": {
+      "SL": {
+        "trades": 24,
+        "pnl_net_usdt": -8.3811
+      },
+      "SL_SUIVI": {
+        "trades": 3,
+        "pnl_net_usdt": 0.0297
+      },
+      "TIMEOUT_15M": {
+        "trades": 42,
+        "pnl_net_usdt": -3.799
+      },
+      "TP": {
+        "trades": 6,
+        "pnl_net_usdt": 2.9321
+      }
+    },
+    "equity_finale": 90.7818,
+    "rejets_par_agent": {
+      "SCOUT_SIGNAUX": 255135,
+      "FIBONACCI": 52954,
+      "FILTRE": 507,
+      "MAÎTRE": 594,
+      "TENDANCE": 270,
+      "MARCHÉ": 6,
+      "RISQUE": 6
+    },
+    "par_setup": {
+      "FIB": {
+        "trades": 75,
+        "wins": 15,
+        "pnl_net_usdt": -9.2182,
+        "win_rate_pct": 20.0
+      }
+    },
+    "symboles": [
+      "DOGEUSDT",
+      "SHIBUSDT",
+      "PEPEUSDT",
+      "FLOKIUSDT",
+      "BONKUSDT",
+      "WIFUSDT",
+      "MEMEUSDT",
+      "BOMEUSDT",
+      "NEIROUSDT",
+      "TURBOUSDT",
+      "PEOPLEUSDT",
+      "1000SATSUSDT",
+      "1000CHEEMSUSDT",
+      "1MBABYDOGEUSDT",
+      "1000CATUSDT",
+      "PENGUUSDT",
+      "TRUMPUSDT",
+      "DOGSUSDT",
+      "HMSTRUSDT",
+      "NOTUSDT",
+      "BANANAS31USDT",
+      "BROCCOLI714USDT",
+      "MUBARAKUSDT",
+      "TSTUSDT",
+      "ORDIUSDT",
+      "ACTUSDT"
+    ]
+  },
+  "autre_zone_deux_mois": {
+    "periode": "2 mois 2026-10-22 → 2026-12-21 zone V1, information seulement (archives data.binance.vision, klines mainnet)",
+    "strategie": "repli Fibonacci V2",
+    "zone": "V1",
+    "glissement": "0,05 %",
+    "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
+    "note_carnet": "Spread et profondeur historiques indisponibles dans les klines. Ces deux contrôles FILTRE restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT.",
+    "frais": "0,1 % par ordre",
+    "trades": 121,
+    "win_rate_pct": 23.97,
+    "pnl_net_usdt": -12.5648,
+    "max_drawdown_pct": 12.61,
+    "profit_factor": 0.334,
+    "sorties": {
+      "SL": {
+        "trades": 31,
+        "pnl_net_usdt": -10.8255
+      },
+      "SL_SUIVI": {
+        "trades": 6,
+        "pnl_net_usdt": 0.0593
+      },
+      "TIMEOUT_15M": {
+        "trades": 74,
+        "pnl_net_usdt": -6.6856
+      },
+      "TP": {
+        "trades": 10,
+        "pnl_net_usdt": 4.8869
+      }
+    },
+    "equity_finale": 87.4352,
+    "rejets_par_agent": {
+      "SCOUT_SIGNAUX": 255135,
+      "FIBONACCI": 52902,
+      "FILTRE": 982,
+      "MAÎTRE": 1151,
+      "TENDANCE": 553,
+      "MARCHÉ": 18,
+      "RISQUE": 29
+    },
+    "par_setup": {
+      "FIB": {
+        "trades": 121,
+        "wins": 29,
+        "pnl_net_usdt": -12.5648,
+        "win_rate_pct": 23.97
+      }
+    },
+    "symboles": [
+      "DOGEUSDT",
+      "SHIBUSDT",
+      "PEPEUSDT",
+      "FLOKIUSDT",
+      "BONKUSDT",
+      "WIFUSDT",
+      "MEMEUSDT",
+      "BOMEUSDT",
+      "NEIROUSDT",
+      "TURBOUSDT",
+      "PEOPLEUSDT",
+      "1000SATSUSDT",
+      "1000CHEEMSUSDT",
+      "1MBABYDOGEUSDT",
+      "1000CATUSDT",
+      "PENGUUSDT",
+      "TRUMPUSDT",
+      "DOGSUSDT",
+      "HMSTRUSDT",
+      "NOTUSDT",
+      "BANANAS31USDT",
+      "BROCCOLI714USDT",
+      "MUBARAKUSDT",
+      "TSTUSDT",
+      "ORDIUSDT",
+      "ACTUSDT"
+    ]
+  },
+  "six_mois_zone_choisie": {
+    "periode": "6 mois 2026-06-01 → 2026-12-21 zone V2 (archives data.binance.vision, klines mainnet)",
+    "strategie": "repli Fibonacci V2",
+    "zone": "V2",
+    "glissement": "0,05 %",
+    "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
+    "note_carnet": "Spread et profondeur historiques indisponibles dans les klines. Ces deux contrôles FILTRE restent actifs en live. Seuils live: spread > 0.15 %, asks < 2000.0 USDT.",
+    "frais": "0,1 % par ordre",
+    "trades": 398,
+    "win_rate_pct": 31.91,
+    "pnl_net_usdt": -33.4829,
+    "max_drawdown_pct": 33.6,
+    "profit_factor": 0.453,
+    "sorties": {
+      "SL": {
+        "trades": 121,
+        "pnl_net_usdt": -42.2545
+      },
+      "SL_SUIVI": {
+        "trades": 23,
+        "pnl_net_usdt": 0.2275
+      },
+      "TIMEOUT_15M": {
+        "trades": 219,
+        "pnl_net_usdt": -8.5601
+      },
+      "TP": {
+        "trades": 35,
+        "pnl_net_usdt": 17.1042
+      }
+    },
+    "equity_finale": 66.5171,
+    "rejets_par_agent": {
+      "SCOUT_SIGNAUX": 255135,
+      "FIBONACCI": 183986,
+      "FILTRE": 1991,
+      "TENDANCE": 946,
+      "MAÎTRE": 2419,
+      "MARCHÉ": 38,
+      "RISQUE": 33
+    },
+    "par_setup": {
+      "FIB": {
+        "trades": 398,
+        "wins": 127,
+        "pnl_net_usdt": -33.4829,
+        "win_rate_pct": 31.91
+      }
+    },
+    "symboles": [
+      "DOGEUSDT",
+      "SHIBUSDT",
+      "PEPEUSDT",
+      "FLOKIUSDT",
+      "BONKUSDT",
+      "WIFUSDT",
+      "MEMEUSDT",
+      "BOMEUSDT",
+      "NEIROUSDT",
+      "TURBOUSDT",
+      "PEOPLEUSDT",
+      "1000SATSUSDT",
+      "1000CHEEMSUSDT",
+      "1MBABYDOGEUSDT",
+      "1000CATUSDT",
+      "PENGUUSDT",
+      "TRUMPUSDT",
+      "DOGSUSDT",
+      "HMSTRUSDT",
+      "NOTUSDT",
+      "BANANAS31USDT",
+      "BROCCOLI714USDT",
+      "MUBARAKUSDT",
+      "TSTUSDT",
+      "ORDIUSDT",
+      "ACTUSDT"
+    ]
   }
 }

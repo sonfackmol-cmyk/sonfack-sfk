@@ -1,54 +1,48 @@
-# Backtest — stratégie unique : repli Fibonacci
+# Backtest — Fibonacci V2
 
 Période des archives : 1 juin 2026 → 21 décembre 2026, klines publiques mainnet. La démo Binance n'a pas cet historique.
 
-Capital 100 USDT, 20 USDT par position, 2 positions max, frais 0,1 % par ordre. Sorties live : TP +2,7 %, SL −1,5 %, stop suivi +0,3 % dès +1,5 %, sortie à 15 min.
+Capital 100 USDT, 20 USDT par position, 2 positions max, frais 0,1 % par ordre, glissement 0,05 % à l'achat et à la vente. Sorties : TP +2,7 %, SL −1,5 %, stop suivi +0,3 % dès +1,5 %, sortie à 15 min.
 
-Les setups A et B n'existent plus. Seul l'agent FIBONACCI ouvre une entrée, sur les mêmes règles que l'ancien setup C. Les fenêtres de 4 mois et de 2 mois repartent chacune de 100 USDT. Le 1er–21 octobre 2026 est dans les 6 mois, et hors de la fenêtre des 2 derniers mois (22 octobre–21 décembre), comme le découpage déjà utilisé.
+Aucun filtre BTC. MARCHÉ refuse si plus de la moitié des meme coins surveillés perdent plus de 2 % sur 15 min. TENDANCE lit la dernière clôture M15.
 
 Le carnet historique n'existe pas dans les klines. Le spread et la profondeur du FILTRE restent actifs en live, et ne sont pas rejoués ici.
 
-## Résultats
+## Choix de zone
 
-| Fenêtre | Trades | Réussite | PnL net | Drawdown max | Profit factor | Équité finale |
+Critère annoncé : PnL net des 4 premiers mois (1 juin–30 septembre 2026). En cas d'égalité, V1. Les deux fenêtres repartent de 100 USDT.
+
+| Zone | Trades | Réussite | PnL net | Profit factor | Baisse max | Équité finale |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 6 mois, 1 juin–21 décembre | 556 | 39,93 % | −25,3402 USDT | 25,89 % | 0,638 | 74,6598 |
-| 4 mois, 1 juin–30 septembre | 442 | 42,31 % | −17,1704 USDT | 18,10 % | 0,694 | 82,8296 |
-| 2 mois, 22 octobre–21 décembre | 86 | 27,91 % | −6,5304 USDT | 6,61 % | 0,384 | 93,4696 |
+| V1, 38,2–61,8 % | 513 | 32,75 % | −44,6558 USDT | 0,432 | 44,94 % | 55,3442 |
+| V2, 50–61,8 % | 303 | 34,98 % | −22,2205 USDT | 0,514 | 22,47 % | 77,7795 |
 
-Aucune fenêtre n'est positive. Le profit factor reste sous 1.
+V2 a le PnL net le moins négatif. Elle est retenue. Aucun paramètre n'est modifié ensuite.
 
-## Sorties
+## Validation, 22 octobre–21 décembre 2026
 
-### 6 mois
+| Fenêtre | Trades | Réussite | PnL net | Profit factor | Baisse max | Équité finale |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| V2 choisie, 2 mois | 75 | 20,00 % | −9,2182 USDT | 0,288 | 9,34 % | 90,7818 |
+| V1, information seulement | 121 | 23,97 % | −12,5648 USDT | 0,334 | 12,61 % | 87,4352 |
 
-| Sortie | Trades | PnL net |
-| --- | ---: | ---: |
-| TIMEOUT 15 min | 334 | −9,3988 |
-| SL −1,5 % | 130 | −44,1194 |
-| TP +2,7 % | 55 | +27,4417 |
-| SL suivi +0,3 % | 37 | +0,7363 |
+Porte de déploiement, sur la validation V2 : gain net positif = non (−9,2182). Profit factor > 1,2 = non (0,288). Baisse maximale < 10 % = oui (9,34 %). La porte ne passe pas. Pas de déploiement.
 
-La perte vient surtout des stops. Les take-profit et le stop suivi sont positifs, sans compenser les stops ni les sorties à 15 min.
+## Six mois, zone V2, pour information
 
-### 4 mois
+| Fenêtre | Trades | Réussite | PnL net | Profit factor | Baisse max | Équité finale |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 juin–21 décembre, V2 | 398 | 31,91 % | −33,4829 USDT | 0,453 | 33,60 % | 66,5171 |
 
-| Sortie | Trades | PnL net |
-| --- | ---: | ---: |
-| TIMEOUT 15 min | 247 | −3,5660 |
-| SL −1,5 % | 114 | −38,6894 |
-| TP +2,7 % | 49 | +24,4481 |
-| SL suivi +0,3 % | 32 | +0,6368 |
+Le 1er–21 octobre est dans les 6 mois et hors de la fenêtre des 2 derniers mois.
 
-### 2 mois
+## Sorties, validation V2
 
 | Sortie | Trades | PnL net |
 | --- | ---: | ---: |
-| TIMEOUT 15 min | 65 | −4,6729 |
-| SL −1,5 % | 13 | −4,4119 |
-| TP +2,7 % | 5 | +2,4947 |
-| SL suivi +0,3 % | 3 | +0,0597 |
-
-Les deux derniers mois ont peu de trades (86) et une réussite plus basse (27,91 %). Ce n'est pas un échantillon assez large pour en tirer un nouveau réglage.
+| TIMEOUT 15 min | 42 | −3,7990 |
+| SL −1,5 % | 24 | −8,3811 |
+| TP +2,7 % | 6 | +2,9321 |
+| SL suivi +0,3 % | 3 | +0,0297 |
 
 Source : `docs/backtest_6_mois.json`.
