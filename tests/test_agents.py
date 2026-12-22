@@ -3,7 +3,7 @@ from sonfack_sfk.agents.marche import evaluate as marche
 from sonfack_sfk.agents.maitre import evaluate as maitre
 from sonfack_sfk.agents.risque import RiskState, evaluate as risque, pause_after_close
 from sonfack_sfk.agents.scout import evaluate as scout, rank_signals, volume_ratio
-from sonfack_sfk.agents.sniper import evaluate as sniper
+from sonfack_sfk.agents.fibonacci import evaluate as fibonacci
 from sonfack_sfk.agents.sortie import evaluate as sortie_eval, plan_exit, sl_price, tp_price, trailed_sl_price
 from sonfack_sfk.agents.tendance import evaluate as tendance
 from sonfack_sfk.config import POSITION_SIZE_USDT
@@ -79,59 +79,23 @@ def test_tendance_requires_ema_stack():
     assert tendance("PEPEUSDT", falling5, rising15, last).yes is False
 
 
-def test_sniper_breakout_retest(monkeypatch):
-    # 20 bougies sous 1.0, signal clôture au-dessus, retest, verte au-dessus
-    base = [candle(i, 0.98, 1.0, 0.97, 0.99, 100) for i in range(20)]
-    signal = candle(20, 0.99, 1.03, 0.99, 1.02, 400)
-    retest = candle(21, 1.02, 1.021, 0.999, 1.001, 120)  # touche N=1.0 ±0.2%
-    # Le sommet monte encore : C n'est pas confirmé, A peut entrer.
-    confirm = candle(22, 1.001, 1.04, 1.000, 1.025, 150)
-    series = base + [signal, retest, confirm]
-    sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.0)
-    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_A_ENABLED", True)
-    v = sniper(sig, series)
-    assert v.yes is True
-    assert "cassure-retest" in v.reason
-    assert v.setup == "A"
+def test_fibonacci_says_entree_only_on_pullback_entry():
+    from tests.test_fibonacci import _series, _sig
+
+    series = _series()
+    verdict = fibonacci(_sig(series), series)
+    assert verdict.yes is True
+    assert verdict.agent == "FIBONACCI"
+    assert "ENTRÉE" in verdict.reason
 
 
-def test_sniper_default_is_setup_c_only():
-    from sonfack_sfk.config import (
-        SNIPER_SETUP_A_ENABLED,
-        SNIPER_SETUP_B_ENABLED,
-        SNIPER_SETUP_C_ENABLED,
-        sniper_active_setup_label,
-    )
+def test_setups_a_and_b_are_gone():
+    import sonfack_sfk.config as config
 
-    assert SNIPER_SETUP_A_ENABLED is False
-    assert SNIPER_SETUP_B_ENABLED is False
-    assert SNIPER_SETUP_C_ENABLED is True
-    assert sniper_active_setup_label() == "Setup actif : C Fibonacci"
-
-    base = [candle(i, 0.98, 1.0, 0.97, 0.99, 100) for i in range(20)]
-    signal = candle(20, 0.99, 1.03, 0.99, 1.02, 400)
-    retest = candle(21, 1.02, 1.021, 0.999, 1.001, 120)
-    confirm = candle(22, 1.001, 1.04, 1.000, 1.025, 150)
-    series = base + [signal, retest, confirm]
-    sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.0)
-    verdict = sniper(sig, series)
-    assert verdict.yes is False
-    assert verdict.setup != "A"
-
-
-def test_sniper_window_expires(monkeypatch):
-    base = [candle(i, 0.98, 1.0, 0.97, 0.99, 100) for i in range(20)]
-    signal = candle(20, 0.99, 1.03, 0.99, 1.02, 400)
-    after = [candle(21 + i, 1.02, 1.03, 1.01, 1.02, 100) for i in range(11)]
-    sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.0)
-    series = base + [signal] + after
-    default = sniper(sig, series)
-    assert default.yes is False
-    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_A_ENABLED", True)
-    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_C_ENABLED", False)
-    v = sniper(sig, series)
-    assert v.yes is False
-    assert "10 bougies" in v.reason
+    assert not hasattr(config, "SNIPER_SETUP_A_ENABLED")
+    assert not hasattr(config, "SNIPER_SETUP_B_ENABLED")
+    assert not hasattr(config, "SNIPER_SETUP_C_ENABLED")
+    assert config.strategy_label() == "Stratégie unique : repli Fibonacci"
 
 
 def test_risque_rules():
@@ -177,6 +141,15 @@ def test_sortie_levels_and_timeout():
     assert sortie_eval(pos, 1.01, 1000, sl_ok=False).yes is True
 
 
+def test_engine_uses_sortie_module_for_exits():
+    from sonfack_sfk import engine as engine_mod
+
+    assert hasattr(engine_mod.sortie, "tp_price")
+    assert hasattr(engine_mod.sortie, "sl_price")
+    assert hasattr(engine_mod.sortie, "plan_exit")
+    assert abs(engine_mod.sortie.tp_price(1.0) - 1.027) < 1e-12
+
+
 def test_maitre_requires_all_yes_and_fresh_data():
     yes = AgentVerdict("X", True, "ok")
     no = AgentVerdict("FILTRE", False, "spread")
@@ -185,7 +158,7 @@ def test_maitre_requires_all_yes_and_fresh_data():
         filtre=yes,
         marche=yes,
         tendance=yes,
-        sniper=yes,
+        fibonacci=AgentVerdict("FIBONACCI", True, "PEPEUSDT: ENTRÉE"),
         risque=yes,
         bot_cash_usdt=100,
         exchange_usdt_free=100,

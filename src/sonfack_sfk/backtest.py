@@ -22,7 +22,7 @@ from sonfack_sfk.agents.marche import evaluate as marche_eval
 from sonfack_sfk.agents.maitre import evaluate as maitre_eval
 from sonfack_sfk.agents.risque import RiskState, evaluate as risque_eval, pause_after_close
 from sonfack_sfk.agents.scout import evaluate as scout_eval, volume_ratio
-from sonfack_sfk.agents.sniper import breakout_level, evaluate as sniper_eval
+from sonfack_sfk.agents.fibonacci import evaluate as fib_eval, tracking_done
 from sonfack_sfk.agents.sortie import sl_price, tp_price, trailed_sl_price
 from sonfack_sfk.agents.tendance import evaluate as tendance_eval
 from sonfack_sfk.config import (
@@ -145,9 +145,21 @@ class Stats:
     rejections: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     rejection_reasons: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     setups: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(lambda: {"trades": 0, "wins": 0, "pnl": 0.0}))
+    exits: dict[str, dict[str, float]] = field(default_factory=lambda: defaultdict(lambda: {"trades": 0, "pnl": 0.0}))
+    gross_win: float = 0.0
+    gross_loss: float = 0.0
 
 
-def run_backtest(symbols: Optional[list[str]] = None) -> dict:
+def _ms(year: int, month: int, day: int) -> int:
+    return int(datetime(year, month, day, tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def run_backtest(
+    symbols: Optional[list[str]] = None,
+    start_ms: Optional[int] = None,
+    end_ms: Optional[int] = None,
+    label: str = "6 mois",
+) -> dict:
     meme = json.loads((ROOT / "data" / "meme_coins.json").read_text())["symbols"]
     symbols = symbols or meme
     series_m1 = {s: load_csv(KLINE_DIR / f"{s}-1m.csv") for s in symbols}
@@ -188,6 +200,8 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
         return ptr
 
     for step, t in enumerate(times):
+        if end_ms is not None and t >= end_ms:
+            break
         if step and step % 20000 == 0:
             print(f"backtest progress {step}/{len(times)} trades={stats.trades} pnl={stats.pnl:.2f}", flush=True)
         dkey = kuwait_day(t)
@@ -224,6 +238,10 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                     pos.sl = trailed_sl_price(pos.entry)
                     pos.sl_moved = True
             if exit_px is not None:
+                if reason == "SL" and pos.sl_moved:
+                    reason = "SL_SUIVI"
+                elif reason == "15 min":
+                    reason = "TIMEOUT_15M"
                 proceeds = pos.qty * exit_px
                 fee_out = proceeds * FEE_RATE
                 # Le notionnel de 20 USDT a déjà payé les frais d'entrée (quantité réduite).
@@ -235,6 +253,12 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                 stats.trades += 1
                 if pnl > 0:
                     stats.wins += 1
+                    stats.gross_win += pnl
+                elif pnl < 0:
+                    stats.gross_loss += -pnl
+                bucket_exit = stats.exits[reason]
+                bucket_exit["trades"] += 1
+                bucket_exit["pnl"] += pnl
                 bucket = stats.setups[pos.setup or "?"]
                 bucket["trades"] += 1
                 bucket["pnl"] += pnl
@@ -266,13 +290,17 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                 stats.rejections["SCOUT_SIGNAUX"] += 1
         scored.sort(reverse=True)
         for ratio, symbol, i, window in scored:
-            n_level = breakout_level(window, len(window) - 1)
+            if symbol in positions or symbol in pending:
+                continue
+            if start_ms is not None and t < start_ms:
+                continue
+            if end_ms is not None and t >= end_ms:
+                continue
             pending[symbol] = Signal(
                 symbol=symbol,
                 candle=window[-1],
                 volume_ratio=ratio,
                 created_ms=t,
-                breakout_level=n_level,
             )
 
         # entrées
@@ -287,14 +315,12 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                     after += 1
             if after == 0:
                 continue
-            from sonfack_sfk.agents.sniper import tracking_done
-
             if tracking_done(signal, window):
-                stats.rejections["SNIPER"] += 1
+                stats.rejections["FIBONACCI"] += 1
                 del pending[symbol]
                 continue
-            v_sniper = sniper_eval(signal, window)
-            if not v_sniper.yes:
+            v_fib = fib_eval(signal, window)
+            if not v_fib.yes:
                 continue
 
             candle = series_m1[symbol][i]
@@ -363,7 +389,7 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                 filtre=v_filtre,
                 marche=v_marche,
                 tendance=v_tendance,
-                sniper=v_sniper,
+                fibonacci=v_fib,
                 risque=v_risque,
                 bot_cash_usdt=cash,
                 exchange_usdt_free=cash,
@@ -374,13 +400,11 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                 decision_latency_ms=0.0,
             )
             if not v_maitre.yes:
-                for v in (v_filtre, v_marche, v_tendance, v_sniper, v_risque, v_maitre):
+                for v in (v_filtre, v_marche, v_tendance, v_fib, v_risque, v_maitre):
                     if not v.yes:
                         stats.rejections[v.agent] += 1
                         stats.rejection_reasons[f"{v.agent}: {v.reason.split(':')[-1].strip()[:80]}"] += 1
-                if not v_sniper.yes:
-                    continue
-                # si sniper oui mais autre non, on garde le signal jusqu'à expiration
+                # FIBONACCI a dit ENTRÉE mais un autre agent refuse : le signal reste suivi.
                 continue
             # achat
             entry = candle.close
@@ -396,7 +420,7 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
                 opened_ms=t,
                 sl=sl_price(entry),
                 tp=tp_price(entry),
-                setup=v_sniper.setup or "?",
+                setup="FIB",
             )
             signal.bought = True
             del pending[symbol]
@@ -411,9 +435,34 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
         if step % 60 == 0:
             stats.equity_curve.append(equity)
 
+    # Positions encore ouvertes en fin de fenêtre : clôture au dernier cours connu.
+    for symbol, pos in list(positions.items()):
+        series = series_m1[symbol]
+        last = series[-1]
+        if end_ms is not None:
+            known = [c for c in series if c.open_time < end_ms]
+            if known:
+                last = known[-1]
+        proceeds = pos.qty * last.close
+        fee_out = proceeds * FEE_RATE
+        pnl = proceeds - pos.quote - fee_out
+        cash += proceeds - fee_out
+        stats.pnl += pnl
+        stats.trades += 1
+        if pnl > 0:
+            stats.wins += 1
+            stats.gross_win += pnl
+        elif pnl < 0:
+            stats.gross_loss += -pnl
+        stats.exits["FIN_FENETRE"]["trades"] += 1
+        stats.exits["FIN_FENETRE"]["pnl"] += pnl
+        del positions[symbol]
+
     win_rate = (stats.wins / stats.trades * 100.0) if stats.trades else 0.0
+    profit_factor = (stats.gross_win / stats.gross_loss) if stats.gross_loss else (999.0 if stats.gross_win else 0.0)
     report = {
-        "periode": "6 mois (archives data.binance.vision, klines mainnet)",
+        "periode": f"{label} (archives data.binance.vision, klines mainnet)",
+        "strategie": "repli Fibonacci uniquement",
         "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
         "note_carnet": (
             "Spread et profondeur historiques indisponibles dans les klines. "
@@ -425,7 +474,12 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
         "win_rate_pct": round(win_rate, 2),
         "pnl_net_usdt": round(stats.pnl, 4),
         "max_drawdown_pct": round(stats.max_dd, 2),
-        "equity_finale": round(stats.equity_curve[-1], 4) if stats.equity_curve else cash,
+        "profit_factor": round(profit_factor, 3),
+        "sorties": {
+            key: {"trades": int(val["trades"]), "pnl_net_usdt": round(val["pnl"], 4)}
+            for key, val in sorted(stats.exits.items())
+        },
+        "equity_finale": round(cash, 4),
         "rejets_par_agent": dict(stats.rejections),
         "par_setup": {
             key: {
@@ -442,7 +496,20 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
 
 
 def main() -> None:
-    report = run_backtest()
+    windows = {
+        "six_mois": run_backtest(label="6 mois 2026-06-01 → 2026-12-21"),
+        "quatre_mois": run_backtest(
+            start_ms=_ms(2026, 6, 1),
+            end_ms=_ms(2026, 10, 1),
+            label="4 mois 2026-06-01 → 2026-09-30",
+        ),
+        "deux_mois": run_backtest(
+            start_ms=_ms(2026, 10, 22),
+            end_ms=_ms(2026, 12, 22),
+            label="2 mois 2026-10-22 → 2026-12-21",
+        ),
+    }
+    report = {"strategie": "repli Fibonacci uniquement", "fenetres": windows}
     out = ROOT / "backtest_output"
     out.mkdir(exist_ok=True)
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

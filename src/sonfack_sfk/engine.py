@@ -3,16 +3,30 @@
 from __future__ import annotations
 
 import asyncio
+import importlib
 import logging
 import time
 import uuid
 from collections import defaultdict, deque
 from typing import Any, Optional
 
-from sonfack_sfk.agents import filtre, marche, maitre, risque, scout, sniper, sortie, tendance
+from sonfack_sfk.agents import fibonacci, filtre, marche, maitre, risque, scout, tendance
+
+# Le paquet agents expose evaluate sous le nom « sortie ». Le moteur a besoin du module.
+sortie = importlib.import_module("sonfack_sfk.agents.sortie")
 from sonfack_sfk.agents.risque import RiskState, pause_after_close
 from sonfack_sfk.agents.scout import rank_signals, volume_ratio
-from sonfack_sfk.agents.sniper import breakout_level, compute_fib, tracking_done
+from sonfack_sfk.agents.fibonacci import compute_fib, tracking_done
+from sonfack_sfk.coin_state import (
+    ACTIVE,
+    ANNULE,
+    ATTENTE_REPLI,
+    EN_POSITION,
+    ENTREE,
+    SIGNAL,
+    TERMINE,
+    CoinBook,
+)
 from sonfack_sfk.binance.public import PublicRest
 from sonfack_sfk.binance.rest import DemoRest, parse_filters, round_step, round_tick
 from sonfack_sfk.binance.streams import DemoStreams, PublicStreams
@@ -30,7 +44,7 @@ from sonfack_sfk.config import (
     assert_demo_only,
     binance_credentials,
     execution_mode,
-    sniper_active_setup_label,
+    strategy_label,
 )
 from sonfack_sfk.journal import Journal
 from sonfack_sfk.models import BookTop, Candle, MarketSnapshot, Position, Signal
@@ -46,7 +60,7 @@ AGENT_LABELS = {
     "filtre": "Filtre",
     "marche": "Marché",
     "tendance": "Tendance",
-    "sniper": "Sniper",
+    "fibonacci": "Fibonacci",
     "risque": "Risque",
     "sortie": "Sortie",
     "maitre": "Maître",
@@ -80,6 +94,7 @@ class Engine:
         self.markets: dict[str, MarketSnapshot] = {}
         self.btc = MarketSnapshot(symbol="BTCUSDT", last_price=0.0, last_event_ms=0)
         self.pending_signals: dict[str, Signal] = {}
+        self.coins = CoinBook()
         self.positions: dict[str, Position] = {}
         self.pending_buys: set[str] = set()
         self.trade_ids: dict[str, int] = {}
@@ -153,7 +168,8 @@ class Engine:
             "mode": "DEMO",
             "execution_mode": self.execution_mode,
             "badge": "MODE DÉMO VIRTUEL – 100 USDT" if self.paper else "",
-            "setup_actif": sniper_active_setup_label(),
+            "setup_actif": strategy_label(),
+            "coins": self._coin_rows(),
             "live_locked": True,
             "bot_cash": round(self.bot_cash, 4),
             "bot_equity": round(equity, 4),
@@ -459,6 +475,7 @@ class Engine:
                 setup=str(raw.get("setup") or ""),
             )
             self.positions[symbol] = pos
+            self.coins.restore(symbol, EN_POSITION)
         # Recolle les OCO encore ouverts
         lists = defaultdict(list)
         for order in open_orders:
@@ -506,6 +523,7 @@ class Engine:
                     sortie.trailed_sl_price(pos.entry_price) if pos.sl_moved else sortie.sl_price(pos.entry_price)
                 )
             self.positions[symbol] = pos
+            self.coins.restore(symbol, EN_POSITION)
             if row.get("id"):
                 self.trade_ids[symbol] = int(row["id"])
         self.bot_cash = float(self.journal.get_kv("bot_cash", self.bot_cash))
@@ -619,16 +637,15 @@ class Engine:
         verdict = scout(symbol, snap.candles_m1)
         ratio = volume_ratio(snap.candles_m1) or 0.0
         self._update_scan(symbol, verdict.yes, ratio, verdict.reason, snap)
-        if verdict.yes:
-            n_level = breakout_level(snap.candles_m1, len([c for c in snap.candles_m1 if c.closed]) - 1)
+        if verdict.yes and self.coins.get(symbol) not in ACTIVE:
+            self.coins.move(symbol, SIGNAL)
             self.pending_signals[symbol] = Signal(
                 symbol=symbol,
                 candle=candle,
                 volume_ratio=ratio,
                 created_ms=_now_ms(),
-                breakout_level=n_level,
             )
-            self._note("signal", {"symbol": symbol, "ratio": ratio, "reason": verdict.reason})
+            self._note("signal", {"symbol": symbol, "ratio": ratio, "reason": verdict.reason, "etat": SIGNAL})
 
         # Le coin qui vient de clôturer est suivi tout de suite. Les autres coins
         # signalés restent suivis sur leurs propres ticks.
@@ -654,19 +671,29 @@ class Engine:
         signal.candles_waited = after
         if after == 0:
             return
+        if self.coins.get(symbol) == SIGNAL:
+            self.coins.move(symbol, ATTENTE_REPLI)
+        fib = compute_fib(signal, snap.candles_m1, live_price=snap.last_price)
         if tracking_done(signal, snap.candles_m1, live_price=snap.last_price):
             self.pending_signals.pop(symbol, None)
-            self.journal.log_rejection(symbol, "SNIPER", "fenêtre de 10 bougies M1 dépassée")
+            if self.coins.get(symbol) in (SIGNAL, ATTENTE_REPLI, ENTREE):
+                self.coins.move(symbol, ANNULE)
+            self.journal.log_rejection(symbol, "FIBONACCI", fib.reason or "repli annulé")
             return
 
-        self._pulse("sniper", "travail", f"Sniper {symbol}")
-        v_sniper = sniper(signal, snap.candles_m1, live_price=snap.last_price)
-        fib = compute_fib(signal, snap.candles_m1, live_price=snap.last_price)
+        self._pulse("fibonacci", "travail", f"Fibonacci {symbol}")
+        v_fib = fibonacci(signal, snap.candles_m1, live_price=snap.last_price)
         if fib.cancelled and record_rejection and not getattr(signal, "_cancel_logged", False):
             signal._cancel_logged = True
-            self.journal.log_rejection(symbol, "SNIPER", fib.reason)
-        if not v_sniper.yes:
+            self.journal.log_rejection(symbol, "FIBONACCI", fib.reason)
+        if not v_fib.yes:
+            if self.coins.get(symbol) == ENTREE:
+                self.coins.move(symbol, ATTENTE_REPLI)
+            elif self.coins.get(symbol) == SIGNAL:
+                self.coins.move(symbol, ATTENTE_REPLI)
             return
+        if self.coins.get(symbol) == ATTENTE_REPLI:
+            self.coins.move(symbol, ENTREE)
 
         # Âge mesuré avant tout appel réseau : une donnée de plus de 3 s interdit l'achat.
         age = (_now_ms() - snap.last_event_ms) / 1000.0 if snap.last_event_ms else 999.0
@@ -706,7 +733,7 @@ class Engine:
         self._pulse("marche", "oui" if v_marche.yes else "refus", v_marche.reason)
         v_tendance = tendance(symbol, snap.candles_m5, snap.candles_m15, snap.last_price)
         self._pulse("tendance", "oui" if v_tendance.yes else "refus", v_tendance.reason)
-        self._pulse("sniper", "oui", v_sniper.reason)
+        self._pulse("fibonacci", "oui", v_fib.reason)
 
         risk_state = RiskState(
             open_symbols=list(self.positions),
@@ -728,7 +755,7 @@ class Engine:
             filtre=v_filtre,
             marche=v_marche,
             tendance=v_tendance,
-            sniper=v_sniper,
+            fibonacci=v_fib,
             risque=v_risque,
             bot_cash_usdt=self.bot_cash,
             exchange_usdt_free=exchange_free,
@@ -741,20 +768,22 @@ class Engine:
         self._pulse("maitre", "oui" if v_maitre.yes else "refus", v_maitre.reason)
         if not v_maitre.yes:
             if record_rejection:
-                for v in (v_filtre, v_marche, v_tendance, v_sniper, v_risque, v_maitre):
+                for v in (v_filtre, v_marche, v_tendance, v_fib, v_risque, v_maitre):
                     if not v.yes:
                         self.journal.log_rejection(symbol, v.agent, v.reason)
             return
         try:
-            signal.setup = v_sniper.setup
+            signal.setup = "FIB"
             signal.bought = True
-            await self._buy(symbol, quote=POSITION_SIZE_USDT, proof=False, setup=v_sniper.setup)
+            await self._buy(symbol, quote=POSITION_SIZE_USDT, proof=False, setup="FIB")
         except Exception as exc:  # noqa: BLE001
             signal.bought = False
             self.journal.log_rejection(symbol, "MAÎTRE", f"achat non exécuté: {exc}")
             self.last_error = str(exc)
             return
         self.pending_signals.pop(symbol, None)
+        if self.coins.get(symbol) == ENTREE:
+            self.coins.move(symbol, EN_POSITION)
 
     async def _track_signal(self, symbol: str) -> None:
         """Suit le coin en temps réel : agents 2 à 4 à jour, achat dès que tout est OUI."""
@@ -1191,7 +1220,9 @@ class Engine:
         await self.telegram.send(
             f"SONFACK SFK — {label}VENTE {symbol} prix={exit_price:.8f} PnL net={pnl:.4f} USDT ({reason})"
         )
-        self._note("vente", {"symbol": symbol, "pnl": pnl, "reason": reason, "proof": pos.proof})
+        if self.coins.get(symbol) == EN_POSITION:
+            self.coins.move(symbol, TERMINE)
+        self._note("vente", {"symbol": symbol, "pnl": pnl, "reason": reason, "proof": pos.proof, "etat": TERMINE})
 
     async def _exchange_usdt_free(self) -> float:
         if self.paper:
@@ -1316,12 +1347,20 @@ class Engine:
         row["detail"] = detail
         row["pulse"] = _now_ms()
 
+    def _coin_rows(self) -> list[dict[str, str]]:
+        rows = self.coins.rows()
+        for row in rows:
+            if row["symbol"] in self.positions and row["etat"] != EN_POSITION:
+                row["etat"] = EN_POSITION
+        return rows
+
     def _update_scan(self, symbol: str, signal: bool, ratio: float, reason: str, snap: MarketSnapshot) -> None:
         row = {
             "symbol": symbol,
             "price": snap.last_price,
             "ratio": round(ratio, 2),
             "signal": signal,
+            "etat": self.coins.get(symbol) or "veille",
             "reason": reason,
             "volume_24h": snap.quote_volume_24h,
             "spread": snap.book.spread_pct if snap.book else None,

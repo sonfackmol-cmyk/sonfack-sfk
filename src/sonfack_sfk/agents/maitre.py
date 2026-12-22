@@ -1,9 +1,7 @@
 """Agent 8 — MAÎTRE.
 
-Achète seulement si le signal est valide et que les agents 2 à 6 disent OUI.
+Seul à acheter, si FIBONACCI dit ENTRÉE et que les agents 2, 3, 4 et 6 disent OUI.
 Vérifie le solde, empêche les doublons, tient le journal.
-
-Seul l'agent 8 achète.
 """
 
 from __future__ import annotations
@@ -22,7 +20,7 @@ def evaluate(
     filtre: AgentVerdict,
     marche: AgentVerdict,
     tendance: AgentVerdict,
-    sniper: AgentVerdict,
+    fibonacci: AgentVerdict,
     risque: AgentVerdict,
     bot_cash_usdt: float,
     exchange_usdt_free: float,
@@ -36,7 +34,13 @@ def evaluate(
         return AgentVerdict(AGENT_NAME, False, "STOP actif : plus d'achat")
     if not scout_yes:
         return AgentVerdict(AGENT_NAME, False, f"{symbol}: signal SCOUT invalide")
-    others = (filtre, marche, tendance, sniper, risque)
+    if not fibonacci.yes or "ENTRÉE" not in fibonacci.reason:
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            f"{symbol}: FIBONACCI ne dit pas ENTRÉE — {fibonacci.reason}",
+        )
+    others = (filtre, marche, tendance, risque)
     refused = [v for v in others if not v.yes]
     if refused:
         names = ", ".join(v.agent for v in refused)
@@ -74,5 +78,8 @@ def evaluate(
     return AgentVerdict(
         AGENT_NAME,
         True,
-        f"{symbol}: signal valide, agents 2 à 6 OUI, achat 20 USDT (latence {decision_latency_ms:.1f} ms)",
+        (
+            f"{symbol}: FIBONACCI dit ENTRÉE, agents 2, 3, 4 et 6 OUI, "
+            f"achat 20 USDT (latence {decision_latency_ms:.1f} ms)"
+        ),
     )

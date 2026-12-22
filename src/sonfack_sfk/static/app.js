@@ -3,7 +3,7 @@ const AGENTS = [
   { key: "filtre", label: "Filtre" },
   { key: "marche", label: "Marché" },
   { key: "tendance", label: "Tendance" },
-  { key: "sniper", label: "Sniper" },
+  { key: "fibonacci", label: "Fibonacci" },
   { key: "risque", label: "Risque" },
   { key: "sortie", label: "Sortie" },
   { key: "maitre", label: "Maître" },
@@ -139,12 +139,17 @@ function renderTables(s) {
   }
   const setupLine = document.getElementById("setupLine");
   if (setupLine) {
-    setupLine.textContent = s.setup_actif || "Setup actif : C Fibonacci";
+    setupLine.textContent = s.setup_actif || "Stratégie unique : repli Fibonacci";
   }
   document.getElementById("resumeBtn").hidden = !s.buys_halted;
 
   const scanBody = document.querySelector("#scanTable tbody");
-  scanBody.innerHTML = (s.scan || []).map(r => `<tr><td>${r.symbol}</td><td>${fmt(r.price, 8)}</td><td>${fmt(r.ratio, 2)}x</td><td>${r.spread == null ? "—" : fmt(r.spread, 3) + " %"}</td><td>${r.signal ? "SIGNAL" : "veille"}</td></tr>`).join("") || "<tr><td colspan='5'>En attente du scan réel…</td></tr>";
+  scanBody.innerHTML = (s.scan || []).map(r => `<tr><td>${r.symbol}</td><td>${fmt(r.price, 8)}</td><td>${fmt(r.ratio, 2)}x</td><td>${r.spread == null ? "—" : fmt(r.spread, 3) + " %"}</td><td>${r.etat || (r.signal ? "SIGNAL" : "veille")}</td></tr>`).join("") || "<tr><td colspan='5'>En attente du scan réel…</td></tr>";
+
+  const coinBody = document.querySelector("#coinTable tbody");
+  if (coinBody) {
+    coinBody.innerHTML = (s.coins || []).map(r => `<tr><td>${r.symbol}</td><td>${r.etat}</td></tr>`).join("") || "<tr><td colspan='2'>Aucun coin suivi</td></tr>";
+  }
 
   const posBody = document.querySelector("#posTable tbody");
   posBody.innerHTML = (s.positions || []).map(p => `<tr><td>${p.symbol}${p.proof ? " · preuve" : ""}</td><td>${p.setup || "—"}</td><td>${fmt(p.entry, 8)}</td><td>${fmt(p.last, 8)}</td><td>${fmt(p.pnl_pct, 2)} %</td><td>${fmt(p.tp, 8)} / ${fmt(p.sl, 8)}</td></tr>`).join("") || "<tr><td colspan='6'>Aucune position</td></tr>";

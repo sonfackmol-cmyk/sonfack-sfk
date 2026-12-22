@@ -1,10 +1,9 @@
 import time
 
+from sonfack_sfk.agents.fibonacci import evaluate as fibonacci
 from sonfack_sfk.agents.scout import evaluate as scout
-from sonfack_sfk.agents.sniper import evaluate as sniper
-from sonfack_sfk.models import Signal
 from tests.helpers import candle, flat_series
-from tests.test_agents import test_sniper_breakout_retest
+from tests.test_fibonacci import _series, _sig
 
 
 def test_decision_under_200ms():
@@ -17,3 +16,7 @@ def test_decision_under_200ms():
     # 30 paires en parallèle logique : le budget est par décision après clôture
     per = elapsed_ms / 30.0
     assert per < 200.0
+    series = _series()
+    t1 = time.perf_counter()
+    fibonacci(_sig(series), series)
+    assert (time.perf_counter() - t1) * 1000.0 < 200.0

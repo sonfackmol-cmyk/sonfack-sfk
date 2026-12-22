@@ -51,30 +51,24 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 | M5 EMA9 > EMA21 | `tendance.py` `evaluate` | `tests/test_agents.py::test_tendance_requires_ema_stack` |
 | Prix M15 strictement au-dessus de l'EMA50 | `tendance.py` `evaluate` | `tests/test_spec.py::test_tendance_requires_m15_strictly_above_ema50` |
 
-## Agent 5 — SNIPER
+## Agent 5 — FIBONACCI
 
 | Règle | Fichier / fonction | Preuve |
 | --- | --- | --- |
-| Live par défaut : setup C Fibonacci uniquement. A et B restent dans le code, désactivés | `config.py` `SNIPER_SETUP_A_ENABLED`, `SNIPER_SETUP_B_ENABLED`, `SNIPER_SETUP_C_ENABLED` ; `sniper.py` `evaluate` | `tests/test_agents.py::test_sniper_default_is_setup_c_only` |
-| Dashboard affiche exactement `Setup actif : C Fibonacci` | `config.py` `sniper_active_setup_label`, `static/index.html`, `static/app.js` | `tests/test_spec.py::test_dashboard_shows_required_french_items` |
-| Fenêtre de 10 bougies M1 après le signal, pour A et B s'ils sont réactivés | `sniper.py` `evaluate`, `SNIPER_WINDOW_CANDLES` | `tests/test_agents.py::test_sniper_window_expires` |
-| A) bougie signal clôture au-dessus du plus haut des 20 précédentes (N). Code conservé, désactivé par défaut | `sniper.py` `breakout_level`, `_check_breakout_retest` | `tests/test_agents.py::test_sniper_breakout_retest` réactive A |
-| A) le prix revient à N ± 0,2 %, puis une bougie verte clôture au-dessus de N | `sniper.py` `_touches_level`, `_check_breakout_retest` | même test |
-| B) le prix touche l'EMA21. Code conservé, désactivé par défaut | `sniper.py` `_touches_ema` : l'EMA doit être entre le plus bas et le plus haut | `tests/test_spec.py::test_sniper_pullback_and_ema_touch_must_be_inside_candle` réactive B |
-| B) puis bougie verte clôture au-dessus de l'EMA9, RSI14 entre 45 et 70 | `sniper.py` `_check_pullback` | même test |
-| Fibonacci toujours actif, calculé sur chaque coin signalé | `sniper.py` `compute_fib`, `evaluate` | `tests/test_sniper_fib.py` |
-| C a) creux L = plus bas des 20 bougies avant le sommet | `sniper.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
-| C b) sommet H confirmé par 2 bougies clôturées qui ne le dépassent pas | `sniper.py` `compute_fib` | `test_fib_b_peak_confirmed_by_two_closed_candles` |
-| C c) impulsion (H − L) / L ≥ 2 % | `sniper.py` `compute_fib`, `FIB_MIN_IMPULSE_PCT` | `test_fib_c_impulse_requires_two_percent` |
-| C d) niveaux 38,2 / 50 / 61,8 / 78,6 | `sniper.py` `fib_levels` | `test_fib_numeric_example_levels` |
-| C e) le prix redescend dans la zone 38,2 % – 61,8 % | `sniper.py` `compute_fib` | `test_fib_e_price_must_reenter_zone`, `test_fib_d_and_example_buy_zone` |
-| C f) bougie verte, au-dessus du haut précédent, clôture ≥ 61,8 % | `sniper.py` `_check_fib_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618` |
-| C g) annulation sous 78,6 %, nouveau sommet avant le repli, ou 10 bougies après H | `sniper.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_g_new_high_before_pullback_recalculates`, `test_fib_g_expires_10_candles_after_peak` |
-| Exemple L=1,00 H=1,10 : zone 1,0618–1,0382, annulation sous 1,0214 | `sniper.py` `fib_levels` | `test_fib_numeric_example_levels`, `test_fib_g_cancel_below_786` |
-| Priorité C puis A puis B, seulement si A ou B sont réactivés | `sniper.py` `evaluate` | `test_priority_c_over_a_and_b` |
-| Un seul achat par signal | `sniper.py` `evaluate`, `engine.py` `_try_entry` | `test_one_buy_per_signal` |
-| Setup A, B ou C noté sur chaque trade | `journal.py` colonne `setup`, dashboard, `backtest.py` `par_setup` | `tests/test_journal_sqlite.py` |
-| Agents 2 à 4 réévalués en continu pendant le suivi SNIPER | `engine.py` `_track_signal` | suivi tick `bookTicker` / `aggTrade` |
+| Stratégie unique : repli Fibonacci. Setups A et B supprimés | `agents/fibonacci.py` ; plus de `sniper.py` ni de drapeaux A/B dans `config.py` | `tests/test_agents.py::test_setups_a_and_b_are_gone` |
+| Seul à toucher à Fibonacci. Calcule L, H, les niveaux et l'entrée | `fibonacci.py` `compute_fib`, `evaluate` | `tests/test_fibonacci.py` |
+| a) creux L = plus bas des 20 bougies avant le sommet | `fibonacci.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
+| b) sommet H confirmé par 2 bougies clôturées qui ne le dépassent pas | `fibonacci.py` `compute_fib` | `test_fib_b_peak_confirmed_by_two_closed_candles` |
+| c) impulsion (H − L) / L ≥ 2 % | `fibonacci.py` `compute_fib`, `FIB_MIN_IMPULSE_PCT` | `test_fib_c_impulse_requires_two_percent` |
+| d) niveaux 38,2 / 50 / 61,8 / 78,6 | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels` |
+| e) le prix redescend dans la zone 38,2 % – 61,8 % | `fibonacci.py` `compute_fib` | `test_fib_e_price_must_reenter_zone`, `test_fib_d_and_example_buy_zone` |
+| f) bougie verte, au-dessus du haut précédent, clôture ≥ 61,8 %. L'agent dit ENTRÉE | `fibonacci.py` `_check_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618` |
+| g) annulation sous 78,6 %, nouveau sommet avant le repli, ou 10 bougies après H | `fibonacci.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_g_new_high_before_pullback_recalculates`, `test_fib_g_expires_10_candles_after_peak` |
+| Exemple L=1,00 H=1,10 : zone 1,0618–1,0382, annulation sous 1,0214 | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels`, `test_fib_g_cancel_below_786` |
+| Un seul achat par signal | `fibonacci.py` `evaluate`, `engine.py` `_try_entry` | `test_one_buy_per_signal` |
+| Un coin a un seul état : SIGNAL, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ | `coin_state.py` `CoinBook` ; `engine.py` | `tests/test_coin_state.py` |
+| Dashboard affiche l'état de chaque coin suivi, et « Stratégie unique : repli Fibonacci » | `static/index.html`, `static/app.js`, `engine.py` `snapshot` | `tests/test_spec.py::test_dashboard_shows_required_french_items` |
+| Agents 2 à 4 réévalués pendant l'attente du repli | `engine.py` `_track_signal` | suivi tick |
 | Niveaux Fibonacci affichés sur le graphique du coin suivi | `engine.py` `snapshot`, `static/app.js` | graphique dashboard |
 
 ## Agent 6 — RISQUE
@@ -102,7 +96,7 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 
 | Règle | Fichier / fonction | Preuve |
 | --- | --- | --- |
-| Achète seulement si le signal est valide et les agents 2 à 6 disent OUI | `maitre.py` `evaluate` | `tests/test_agents.py::test_maitre_requires_all_yes_and_fresh_data` |
+| Achète seulement si FIBONACCI dit ENTRÉE et si les agents 2, 3, 4 et 6 disent OUI | `maitre.py` `evaluate` | `tests/test_agents.py::test_maitre_requires_all_yes_and_fresh_data` |
 | Vérifie le solde bot et le solde démo | `maitre.py` `evaluate` | `tests/test_spec.py::test_maitre_freshness_and_latency_budget` |
 | Empêche les doublons | `maitre.py` `evaluate`, `engine.py` `_buy` | `test_maitre_requires_all_yes_and_fresh_data` |
 | Tient le journal | `journal.py`, `engine.py` `open_trade` / `close_trade` / `log_rejection` | journal SQLite utilisé par le moteur |

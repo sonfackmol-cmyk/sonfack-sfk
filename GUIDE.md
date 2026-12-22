@@ -16,10 +16,12 @@ Bot de scalping meme coins, **100 % automatique**. Le déploiement actuel tourne
 2. **Filtre** — liquidité, spread, profondeur, pas déjà envolé.
 3. **Marché** — BTC stable.
 4. **Tendance** — M5 et M15 haussiers.
-5. **Sniper** — seul responsable des entrées et de Fibonacci. En live, seul le setup C Fibonacci est actif. Les setups A et B restent dans le code, désactivés. Un seul achat par signal. Le dashboard affiche « Setup actif : C Fibonacci ».
+5. **Fibonacci** — seul à toucher à Fibonacci. Calcule L, H, les niveaux et l'entrée. Dit ENTRÉE quand le repli est prêt. Les setups A et B sont supprimés.
 6. **Risque** — 20 USDT, 2 positions max, pauses et arrêt du jour.
 7. **Sortie** — seul agent qui vend. TP +2,7 %, SL −1,5 %, puis règles de suivi.
-8. **Maître** — seul agent qui achète, tient le journal.
+8. **Maître** — seul agent qui achète, si Fibonacci dit ENTRÉE et que Filtre, Marché, Tendance et Risque disent OUI.
+
+Chaque coin a un seul état : SIGNAL, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ. Le dashboard affiche cet état.
 
 ## Hébergement gratuit — Render Francfort
 

@@ -9,7 +9,6 @@ from sonfack_sfk.agents.marche import evaluate as marche
 from sonfack_sfk.agents.maitre import evaluate as maitre
 from sonfack_sfk.agents.risque import RiskState, evaluate as risque
 from sonfack_sfk.agents.scout import evaluate as scout
-from sonfack_sfk.agents.sniper import evaluate as sniper
 from sonfack_sfk.agents.sortie import plan_exit
 from sonfack_sfk.agents.tendance import evaluate as tendance
 from sonfack_sfk.clock import kuwait_day_key
@@ -108,26 +107,6 @@ def test_tendance_requires_m15_strictly_above_ema50():
     assert tendance("PEPEUSDT", rising5, rising15, ema50 + 0.01).yes is True
 
 
-def test_sniper_pullback_and_ema_touch_must_be_inside_candle(monkeypatch):
-    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_B_ENABLED", True)
-    # La bougie signal reste sous le plus haut des 20 précédentes : pas de cassure.
-    base = [candle(i, 1.0, 1.010, 0.998, 1.0, 100) for i in range(30)]
-    signal = candle(30, 1.0, 1.008, 0.999, 1.004, 400)
-    touch = candle(31, 1.004, 1.005, 0.990, 0.995, 120)
-    confirm = candle(32, 0.995, 1.007, 0.994, 1.006, 150)
-    sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.010)
-    verdict = sniper(sig, base + [signal, touch, confirm])
-    assert verdict.yes is True
-    assert "repli" in verdict.reason
-
-    # Bougie entièrement sous l'EMA21 : le prix n'a pas touché l'EMA.
-    below = candle(31, 0.990, 0.991, 0.980, 0.985, 120)
-    # La confirmation reste au-dessus de l'EMA21, sans la toucher.
-    no_touch_confirm = candle(32, 1.004, 1.007, 1.003, 1.006, 150)
-    missed = sniper(sig, base + [signal, below, no_touch_confirm])
-    assert missed.yes is False
-
-
 def test_risk_pause_blocks_buys_during_the_pause():
     state = RiskState(
         open_symbols=[],
@@ -152,7 +131,7 @@ def test_maitre_freshness_and_latency_budget():
         filtre=_yes(),
         marche=_yes(),
         tendance=_yes(),
-        sniper=_yes(),
+        fibonacci=AgentVerdict("FIBONACCI", True, "PEPEUSDT: ENTRÉE"),
         risque=_yes(),
         bot_cash_usdt=100,
         exchange_usdt_free=500,
@@ -252,7 +231,8 @@ def test_dashboard_shows_required_french_items():
         "STOP",
         "+30 USDT",
         "capital bot 100 USDT",
-        "Setup actif : C Fibonacci",
+        "Stratégie unique : repli Fibonacci",
+        "État des coins",
     ):
         assert label in html
     login = (ROOT / "src/sonfack_sfk/static/login.html").read_text(encoding="utf-8")

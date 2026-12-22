@@ -26,7 +26,7 @@ from sonfack_sfk.agents.marche import evaluate as marche_eval
 from sonfack_sfk.agents.maitre import evaluate as maitre_eval
 from sonfack_sfk.agents.risque import RiskState, evaluate as risque_eval, pause_after_close
 from sonfack_sfk.agents.scout import evaluate as scout_eval, volume_ratio
-from sonfack_sfk.agents.sniper import breakout_level, evaluate as sniper_eval
+from sonfack_sfk.agents.fibonacci import evaluate as fib_eval, tracking_done
 from sonfack_sfk.agents.sortie import sl_price, tp_price, trailed_sl_price
 from sonfack_sfk.agents.tendance import evaluate as tendance_eval
 from sonfack_sfk.backtest import KLINE_DIR, ROOT, kuwait_day, load_csv, resample
@@ -52,6 +52,8 @@ class ResearchParams:
     exit_trail_trigger_pct: float = 1.5
     exit_trail_sl_pct: float = 0.3
     exit_max_hold_min: int = 15
+    trail_enabled: bool = True
+    exit_style: str = "percent"  # percent | fib_h | fib_1272 | fib_1618
     allow_breakout: bool = False
     allow_pullback: bool = False
     allowed_hours_kuwait: Optional[tuple[int, ...]] = None
@@ -203,12 +205,12 @@ def run_research(
                 elif candle.high >= pos["tp"]:
                     exit_px = pos["tp"]
                     reason = "TP"
-                elif t - pos["opened_ms"] >= hold_ms:
+                elif params.exit_max_hold_min > 0 and t - pos["opened_ms"] >= hold_ms:
                     exit_px = candle.close
                     reason = "TIMEOUT_15M" if params.exit_max_hold_min == 15 else f"TIMEOUT_{params.exit_max_hold_min}M"
                 else:
                     gain = (candle.high / pos["entry"] - 1.0) * 100.0
-                    if (not pos["sl_moved"]) and gain >= params.exit_trail_trigger_pct:
+                    if params.trail_enabled and (not pos["sl_moved"]) and gain >= params.exit_trail_trigger_pct:
                         pos["sl"] = trailed_sl_price(pos["entry"])
                         pos["sl_moved"] = True
                 if exit_px is not None:
@@ -256,7 +258,6 @@ def run_research(
                     candle=window[-1],
                     volume_ratio=ratio,
                     created_ms=t,
-                    breakout_level=breakout_level(window, len(window) - 1),
                 )
 
             hour = datetime.fromtimestamp(t / 1000.0, tz=KUWAIT).hour
@@ -270,18 +271,11 @@ def run_research(
                 after = sum(1 for c in window if c.open_time > signal.candle.open_time)
                 if after == 0:
                     continue
-                from sonfack_sfk.agents.sniper import tracking_done
-
                 if tracking_done(signal, window):
                     del pending[symbol]
                     continue
-                v_sniper = sniper_eval(signal, window)
-                if not v_sniper.yes:
-                    continue
-                kind = _entry_type(v_sniper.reason, v_sniper.setup)
-                if kind == "A" and not params.allow_breakout:
-                    continue
-                if kind == "B" and not params.allow_pullback:
+                v_fib = fib_eval(signal, window)
+                if not v_fib.yes:
                     continue
                 if not hour_ok:
                     continue
@@ -339,7 +333,7 @@ def run_research(
                     filtre=v_filtre,
                     marche=v_marche,
                     tendance=v_tendance,
-                    sniper=v_sniper,
+                    fibonacci=v_fib,
                     risque=v_risque,
                     bot_cash_usdt=cash,
                     exchange_usdt_free=cash,
@@ -355,13 +349,38 @@ def run_research(
                 fee_in = POSITION_SIZE_USDT * FEE_RATE
                 qty = (POSITION_SIZE_USDT - fee_in) / entry
                 cash -= POSITION_SIZE_USDT
+                tp = tp_price(entry)
+                sl = sl_price(entry)
+                if params.exit_style != "percent":
+                    from sonfack_sfk.agents.fibonacci import compute_fib
+
+                    fib = compute_fib(signal, window)
+                    if fib.high is None or fib.low is None or fib.level_786 is None:
+                        cash += POSITION_SIZE_USDT
+                        del pending[symbol]
+                        continue
+                    span = fib.high - fib.low
+                    if params.exit_style == "fib_h":
+                        tp = fib.high
+                    elif params.exit_style == "fib_1272":
+                        tp = fib.low + 1.272 * span
+                    elif params.exit_style == "fib_1618":
+                        tp = fib.low + 1.618 * span
+                    else:
+                        cash += POSITION_SIZE_USDT
+                        continue
+                    sl = fib.level_786
+                    if tp <= entry or sl >= entry:
+                        cash += POSITION_SIZE_USDT
+                        del pending[symbol]
+                        continue
                 positions[symbol] = {
                     "qty": qty,
                     "entry": entry,
                     "quote": POSITION_SIZE_USDT,
                     "opened_ms": t,
-                    "sl": sl_price(entry),
-                    "tp": tp_price(entry),
+                    "sl": sl,
+                    "tp": tp,
                     "sl_moved": False,
                     "entry_type": kind,
                 }

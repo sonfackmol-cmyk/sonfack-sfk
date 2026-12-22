@@ -1,4 +1,4 @@
-from sonfack_sfk.agents.sniper import compute_fib, evaluate as sniper, fib_levels, tracking_done
+from sonfack_sfk.agents.fibonacci import compute_fib, evaluate as fibonacci, fib_levels, tracking_done
 from sonfack_sfk.models import Signal
 from tests.helpers import candle
 
@@ -43,7 +43,7 @@ def _series(extra=None):
 
 def _sig(series):
     signal = series[20]
-    return Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.01)
+    return Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0)
 
 
 def test_fib_numeric_example_levels():
@@ -72,7 +72,6 @@ def test_fib_b_peak_confirmed_by_two_closed_candles():
 
 
 def test_fib_c_impulse_requires_two_percent():
-    # Sommet trop proche du creux : (1,01 - 1,00) / 1,00 < 2 %.
     base = [candle(i, 1.00, 1.005, 1.00, 1.002, 100) for i in range(20)]
     signal = candle(20, 1.00, 1.008, 1.00, 1.006, 400)
     peak = candle(21, 1.006, 1.01, 1.004, 1.008, 120)
@@ -81,7 +80,7 @@ def test_fib_c_impulse_requires_two_percent():
     sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0)
     fib = compute_fib(sig, series)
     assert fib.impulse_ok is False
-    assert sniper(sig, series).setup != "C"
+    assert fibonacci(sig, series).yes is False
 
 
 def test_fib_d_and_example_buy_zone():
@@ -94,28 +93,25 @@ def test_fib_d_and_example_buy_zone():
 
 def test_fib_e_price_must_reenter_zone():
     series = _base_before_peak() + [_signal(), _peak(), *_confirm()]
-    # Reste au-dessus de 1,0618 : pas encore dans la zone.
     series.append(candle(24, 1.075, 1.08, 1.065, 1.07, 100))
     fib = compute_fib(_sig(series), series)
     assert fib.pullback_seen is False
-    assert sniper(_sig(series), series).yes is False
+    assert fibonacci(_sig(series), series).yes is False
 
 
 def test_fib_f_entry_green_above_previous_high_and_close_at_least_618():
     series = _series()
-    verdict = sniper(_sig(series), series)
+    verdict = fibonacci(_sig(series), series)
     assert verdict.yes is True
-    assert verdict.setup == "C"
+    assert "ENTRÉE" in verdict.reason
 
-    # Clôture sous le haut de la bougie précédente.
     weak = _series()
     weak[-1] = candle(25, 1.055, 1.06, 1.05, 1.058, 140)
-    assert sniper(_sig(weak), weak).setup != "C"
+    assert fibonacci(_sig(weak), weak).yes is False
 
-    # Rouge.
     red = _series()
     red[-1] = candle(25, 1.08, 1.085, 1.05, 1.078, 140)
-    assert sniper(_sig(red), red).setup != "C"
+    assert fibonacci(_sig(red), red).yes is False
 
 
 def test_fib_g_cancel_below_786():
@@ -124,7 +120,8 @@ def test_fib_g_cancel_below_786():
     fib = compute_fib(_sig(series), series)
     assert fib.cancelled is True
     assert round(fib.level_786, 4) == 1.0214
-    assert sniper(_sig(series), series).yes is False
+    assert fibonacci(_sig(series), series).yes is False
+    assert tracking_done(_sig(series), series) is True
 
 
 def test_fib_g_new_high_before_pullback_recalculates():
@@ -145,22 +142,12 @@ def test_fib_g_expires_10_candles_after_peak():
     assert tracking_done(_sig(series), series) is True
 
 
-def test_priority_c_over_a_and_b(monkeypatch):
-    series = _series()
-    # Même si A et B sont réactivés, C passe d'abord.
-    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_A_ENABLED", True)
-    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_B_ENABLED", True)
-    verdict = sniper(_sig(series), series)
-    assert verdict.yes is True
-    assert verdict.setup == "C"
-
-
 def test_one_buy_per_signal():
     series = _series()
     sig = _sig(series)
-    first = sniper(sig, series)
+    first = fibonacci(sig, series)
     assert first.yes is True
     sig.bought = True
-    second = sniper(sig, series)
+    second = fibonacci(sig, series)
     assert second.yes is False
     assert "un seul achat" in second.reason
