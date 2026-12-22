@@ -224,7 +224,9 @@ def run_backtest(symbols: Optional[list[str]] = None) -> dict:
             if exit_px is not None:
                 proceeds = pos.qty * exit_px
                 fee_out = proceeds * FEE_RATE
-                pnl = proceeds - pos.quote - pos.fee_in - fee_out
+                # Le notionnel de 20 USDT a déjà payé les frais d'entrée (quantité réduite).
+                # Les retrancher une seconde fois fausserait le PnL net.
+                pnl = proceeds - pos.quote - fee_out
                 cash += proceeds - fee_out
                 daily_pnl += pnl
                 stats.pnl += pnl

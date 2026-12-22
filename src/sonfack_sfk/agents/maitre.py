@@ -8,7 +8,7 @@ Seul l'agent 8 achète.
 
 from __future__ import annotations
 
-from sonfack_sfk.config import DATA_MAX_AGE_SECONDS, POSITION_SIZE_USDT
+from sonfack_sfk.config import DATA_MAX_AGE_SECONDS, DECISION_LATENCY_BUDGET_MS, POSITION_SIZE_USDT
 from sonfack_sfk.models import AgentVerdict
 
 
@@ -52,6 +52,12 @@ def evaluate(
             AGENT_NAME,
             False,
             f"{symbol}: donnée de plus de 3 s ({data_age_seconds:.2f} s) = pas d'achat",
+        )
+    if decision_latency_ms >= DECISION_LATENCY_BUDGET_MS:
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            f"{symbol}: décision {decision_latency_ms:.1f} ms, budget 200 ms dépassé",
         )
     if bot_cash_usdt < POSITION_SIZE_USDT:
         return AgentVerdict(

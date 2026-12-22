@@ -47,7 +47,8 @@ def _touches_level(candle: Candle, level: float) -> bool:
 
 
 def _touches_ema(candle: Candle, ema_value: float) -> bool:
-    return candle.low <= ema_value <= candle.high or candle.low <= ema_value
+    """Le prix touche l'EMA21 seulement si l'EMA est dans l'intervalle de la bougie."""
+    return candle.low <= ema_value <= candle.high
 
 
 def evaluate(

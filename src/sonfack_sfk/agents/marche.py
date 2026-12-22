@@ -24,7 +24,7 @@ def evaluate(
     if btc_price_15m_ago is None or btc_price_15m_ago <= 0 or btc_price <= 0:
         return AgentVerdict(AGENT_NAME, False, "BTC: prix 15 min indisponible")
     change = (btc_price / btc_price_15m_ago - 1.0) * 100.0
-    if change < -MARKET_BTC_DROP_15M_PCT:
+    if change < -MARKET_BTC_DROP_15M_PCT - 1e-9:
         return AgentVerdict(
             AGENT_NAME,
             False,

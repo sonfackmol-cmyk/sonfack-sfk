@@ -53,7 +53,7 @@ def test_filtre_thresholds():
     assert filtre("PEPEUSDT", quote_volume_24h=4_999_999, book=_book(), asks=[(1.0, 3000)], last_price=1.0, price_15m_ago=1.0, status="TRADING").yes is False
     assert filtre("PEPEUSDT", quote_volume_24h=6_000_000, book=_book(0.151), asks=[(1.0, 3000)], last_price=1.0, price_15m_ago=1.0, status="TRADING").yes is False
     assert filtre("PEPEUSDT", quote_volume_24h=6_000_000, book=_book(), asks=[(1.0, 1999)], last_price=1.0, price_15m_ago=1.0, status="TRADING").yes is False
-    assert filtre("PEPEUSDT", quote_volume_24h=6_000_000, book=_book(), asks=[(1.0, 3000)], last_price=1.081, price_15m_ago=1.0, status="TRADING").yes is False
+    assert filtre("PEPEUSDT", quote_volume_24h=6_000_000, book=_book(), asks=[(1.081, 3000)], last_price=1.081, price_15m_ago=1.0, status="TRADING").yes is False
     assert filtre("PEPEUSDT", quote_volume_24h=6_000_000, book=_book(), asks=[(1.0, 3000)], last_price=1.0, price_15m_ago=1.0, status="HALT").yes is False
 
 

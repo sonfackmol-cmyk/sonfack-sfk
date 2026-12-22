@@ -501,17 +501,22 @@ class Engine:
         if not v_sniper.yes:
             return
 
-        # Rafraîchir carnet / profondeur juste avant le filtre
+        # Âge mesuré avant tout appel réseau : une donnée de plus de 3 s interdit l'achat.
+        age = (_now_ms() - snap.last_event_ms) / 1000.0 if snap.last_event_ms else 999.0
+
+        # Rafraîchir carnet / profondeur juste avant le filtre. Ce temps réseau
+        # n'entre pas dans la latence de décision.
         try:
             depth = await self.rest.depth(symbol, 50)
             snap.asks = [(float(p), float(q)) for p, q in depth.get("asks", [])]
             t24 = await self.rest.ticker_24h(symbol)
             snap.quote_volume_24h = float(t24.get("quoteVolume", snap.quote_volume_24h))
-            snap.last_event_ms = _now_ms()
         except Exception as exc:  # noqa: BLE001
             self.journal.log_rejection(symbol, "FILTRE", f"carnet indisponible: {exc}")
             return
 
+        exchange_free = await self._exchange_usdt_free()
+        t_decision = time.perf_counter()
         v_filtre = filtre(
             symbol,
             quote_volume_24h=snap.quote_volume_24h,
@@ -545,9 +550,7 @@ class Engine:
         v_risque = risque(symbol, risk_state)
         self._pulse("risque", "oui" if v_risque.yes else "refus", v_risque.reason)
 
-        age = (_now_ms() - snap.last_event_ms) / 1000.0
-        latency = (time.perf_counter() - t0) * 1000.0
-        exchange_free = await self._exchange_usdt_free()
+        latency = (time.perf_counter() - t_decision) * 1000.0
         v_maitre = maitre(
             symbol,
             scout_yes=True,
@@ -586,6 +589,13 @@ class Engine:
             quote_spent = float(result.get("cummulativeQuoteQty") or 0)
             if executed_qty <= 0:
                 raise RuntimeError(f"achat non exécuté: {result}")
+            base_asset = self.filters.get(symbol, {}).get("base_asset") or symbol.replace("USDT", "")
+            base_commission = 0.0
+            for fill in fills:
+                if fill.get("commissionAsset") == base_asset:
+                    base_commission += float(fill.get("commission") or 0)
+            # Exécution partielle ou frais prélevés sur la monnaie reçue.
+            remaining_qty = max(0.0, executed_qty - base_commission)
             avg = quote_spent / executed_qty if executed_qty else 0.0
             fee = quote_spent * FEE_RATE
             # Si les fills donnent une commission, on l'utilise
@@ -612,7 +622,7 @@ class Engine:
                 opened_ms=_now_ms(),
                 order_id=int(result.get("orderId") or 0),
                 client_order_id=client_id,
-                remaining_qty=executed_qty,
+                remaining_qty=remaining_qty,
                 proof=proof,
             )
             self.positions[symbol] = pos
@@ -735,17 +745,15 @@ class Engine:
                         await self.ws_api.cancel_open_orders(symbol)
                     except Exception:
                         pass
-            # Quantité réellement libre
+            # Ne vendre que la quantité du bot, jamais le surplus du compte démo.
             qty = pos.remaining_qty
             try:
                 account = await self.rest.account()
-                base = symbol.replace("USDT", "")
+                base = self.filters.get(symbol, {}).get("base_asset") or symbol.replace("USDT", "")
                 for bal in account.get("balances", []):
                     if bal["asset"] == base:
                         free = float(bal["free"])
-                        if free > 0:
-                            qty = min(qty, free) if qty > 0 else free
-                            qty = free
+                        qty = min(qty, free)
                         break
             except Exception:
                 pass

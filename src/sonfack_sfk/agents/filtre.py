@@ -32,10 +32,9 @@ def ask_liquidity_usdt(
     ceiling = price * (1.0 + within_pct / 100.0)
     total = 0.0
     for ask_price, qty in asks:
-        if ask_price <= ceiling:
+        # Uniquement les ventes au-dessus du prix, dans les 0,5 %.
+        if price <= ask_price <= ceiling:
             total += ask_price * qty
-        else:
-            break
     return total
 
 
@@ -64,7 +63,7 @@ def evaluate(
         )
     if book is None or book.bid <= 0 or book.ask <= 0:
         return AgentVerdict(AGENT_NAME, False, f"{symbol}: carnet indisponible")
-    if book.spread_pct > FILTER_MAX_SPREAD_PCT:
+    if book.spread_pct > FILTER_MAX_SPREAD_PCT + 1e-9:
         return AgentVerdict(
             AGENT_NAME,
             False,
@@ -80,7 +79,7 @@ def evaluate(
     if price_15m_ago is None or price_15m_ago <= 0:
         return AgentVerdict(AGENT_NAME, False, f"{symbol}: prix d'il y a 15 min indisponible")
     rise = (last_price / price_15m_ago - 1.0) * 100.0
-    if rise > FILTER_MAX_RISE_15M_PCT:
+    if rise > FILTER_MAX_RISE_15M_PCT + 1e-9:
         return AgentVerdict(
             AGENT_NAME,
             False,

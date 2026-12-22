@@ -96,7 +96,7 @@ Une app native App Store exige un compte développeur Apple payant. Ici, l'app e
 
 ## Windows — installeur
 
-1. Installer `SONFACK SFK Setup 1.0.0.exe`. Windows peut afficher un avertissement SmartScreen, car l'installeur n'est pas signé par un certificat payant. Choisir Informations complémentaires, puis Exécuter quand même.
+1. Ouvrir sur le PC : [https://gofile.io/d/gCGN4fBn](https://gofile.io/d/gCGN4fBn) puis télécharger `SONFACK SFK Setup 1.0.0.exe`. Le lien Gofile gratuit reste disponible tant que le fichier est téléchargé au moins une fois tous les 10 jours. Windows peut afficher un avertissement SmartScreen, car l'installeur n'est pas signé par un certificat payant. Choisir Informations complémentaires, puis Exécuter quand même.
 2. Lancer **SONFACK SFK**.
 3. Coller l'adresse `https://VOTRE-DOMAINE`.
 4. Saisir le mot de passe du tableau de bord.

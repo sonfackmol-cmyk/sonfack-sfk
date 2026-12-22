@@ -66,9 +66,9 @@ def evaluate(symbol: str, state: RiskState) -> AgentVerdict:
         )
     if state.now_ms < state.pause_until_ms:
         remaining = max(0, (state.pause_until_ms - state.now_ms) // 1000)
+        if state.consecutive_losses >= RISK_CONSECUTIVE_LOSSES:
+            return AgentVerdict(AGENT_NAME, False, f"2 pertes de suite : pause 15 min, encore {remaining} s")
         return AgentVerdict(AGENT_NAME, False, f"pause risque encore {remaining} s")
-    if state.consecutive_losses >= RISK_CONSECUTIVE_LOSSES and state.now_ms < state.pause_until_ms:
-        return AgentVerdict(AGENT_NAME, False, "2 pertes de suite : pause 15 min")
     if len(state.open_symbols) >= MAX_POSITIONS:
         return AgentVerdict(AGENT_NAME, False, "2 positions max déjà ouvertes")
     if state.open_symbols.count(symbol) >= MAX_POSITIONS_PER_PAIR:
