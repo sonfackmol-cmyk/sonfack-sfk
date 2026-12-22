@@ -17,7 +17,7 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "klines"
 MEME = json.loads((ROOT / "data" / "meme_coins.json").read_text())["symbols"]
-SYMBOLS = ["BTCUSDT", *MEME]
+SYMBOLS = list(MEME)
 MONTHS = ["2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"]
 DAYS_DEC = [f"2026-12-{d:02d}" for d in range(1, 22)]
 INTERVAL = "1m"

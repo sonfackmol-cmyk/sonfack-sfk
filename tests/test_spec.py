@@ -91,10 +91,11 @@ def test_filtre_boundaries_are_inclusive_except_strict_rejects():
     ).yes is False
 
 
-def test_marche_drop_of_exactly_0_8_pct_is_allowed():
-    rising = [candle(i, 100 + i, 101 + i, 99 + i, 100.5 + i, 10) for i in range(60)]
-    assert marche(btc_price=99.2, btc_price_15m_ago=100, btc_m15=rising).yes is True
-    assert marche(btc_price=99.19, btc_price_15m_ago=100, btc_m15=rising).yes is False
+def test_marche_exactly_half_or_exactly_minus_2_pct_is_allowed():
+    assert marche([-2.0, -2.0, 0.0, 0.0]).yes is True
+    assert marche([-2.0001, -2.0001, -2.0001, 0.0]).yes is False
+    # un coin sans variation connue n'est pas compté comme perdant
+    assert marche([None, None, -3.0, 0.0]).yes is True
 
 
 def test_tendance_requires_m15_strictly_above_ema50():
@@ -102,9 +103,13 @@ def test_tendance_requires_m15_strictly_above_ema50():
     rising15 = [candle(i, 10 + i * 0.1, 10.2 + i * 0.1, 9.9 + i * 0.1, 10.15 + i * 0.1, 10) for i in range(60)]
     from sonfack_sfk.indicators import ema
 
+    assert tendance("PEPEUSDT", rising5, rising15, 0.0).yes is True
+    # La dernière clôture M15, pas le prix courant, décide.
+    last = rising15[-1]
+    rising15[-1] = candle(last.open_time // 60_000, last.open, last.high, 1.0, 1.0, last.volume)
     ema50 = ema([c.close for c in rising15], 50)
-    assert tendance("PEPEUSDT", rising5, rising15, ema50).yes is False
-    assert tendance("PEPEUSDT", rising5, rising15, ema50 + 0.01).yes is True
+    assert rising15[-1].close <= ema50
+    assert tendance("PEPEUSDT", rising5, rising15, 999.0).yes is False
 
 
 def test_risk_pause_blocks_buys_during_the_pause():
@@ -196,7 +201,6 @@ def test_full_decision_chain_under_200ms():
     candles[-1] = candle(59, 1.0, 1.1, 0.99, 1.05, 400)
     m5 = flat_series(40, price=1.0, green=True)
     m15 = flat_series(60, price=1.0, green=True)
-    btc = [candle(i, 100 + i, 101 + i, 99 + i, 100.5 + i, 10) for i in range(60)]
     t0 = time.perf_counter()
     scout("PEPEUSDT", candles)
     filtre(
@@ -208,7 +212,7 @@ def test_full_decision_chain_under_200ms():
         price_15m_ago=1.0,
         status="TRADING",
     )
-    marche(btc_price=160, btc_price_15m_ago=160, btc_m15=btc)
+    marche([0.1, -0.4, 0.2, -1.0])
     tendance("PEPEUSDT", m5, m15, 1.2)
     risque(
         "PEPEUSDT",
@@ -232,6 +236,7 @@ def test_dashboard_shows_required_french_items():
         "+30 USDT",
         "capital bot 100 USDT",
         "Stratégie unique : repli Fibonacci",
+        "ZONE",
         "État des coins",
     ):
         assert label in html

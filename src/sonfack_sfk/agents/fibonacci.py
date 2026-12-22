@@ -1,7 +1,6 @@
-"""Agent 5 — FIBONACCI.
+"""Agent 5 — FIBONACCI V2.
 
-Seul à toucher à Fibonacci. Calcule L, H, les niveaux et l'entrée.
-Mêmes règles que l'ancien setup C. Dit ENTRÉE, ou NON avec la raison.
+Seul à toucher à Fibonacci. H d'abord, puis L, zone V1 ou V2, puis ENTRÉE.
 """
 
 from __future__ import annotations
@@ -18,6 +17,7 @@ from sonfack_sfk.config import (
     FIB_LEVEL_786,
     FIB_LOOKBACK,
     FIB_MIN_IMPULSE_PCT,
+    fib_zone,
 )
 from sonfack_sfk.models import AgentVerdict, Candle, Signal
 
@@ -36,6 +36,9 @@ class FibSetup:
     cancelled: bool = False
     expired: bool = False
     reason: str = ""
+    zone: str = "V1"
+    zone_low: Optional[float] = None
+    zone_high: Optional[float] = None
     level_382: Optional[float] = None
     level_500: Optional[float] = None
     level_618: Optional[float] = None
@@ -51,6 +54,9 @@ class FibSetup:
             "cancelled": self.cancelled,
             "expired": self.expired,
             "reason": self.reason,
+            "zone": self.zone,
+            "zone_low": self.zone_low,
+            "zone_high": self.zone_high,
             "38.2": self.level_382,
             "50": self.level_500,
             "61.8": self.level_618,
@@ -68,6 +74,13 @@ def fib_levels(high: float, low: float) -> dict[str, float]:
     }
 
 
+def zone_bounds(levels: dict[str, float], zone: Optional[str] = None) -> tuple[float, float]:
+    chosen = zone or fib_zone()
+    top = levels["50"] if chosen == "V2" else levels["38.2"]
+    bottom = levels["61.8"]
+    return min(bottom, top), max(bottom, top)
+
+
 def _closed(candles_m1: Sequence[Candle]) -> list[Candle]:
     return [c for c in candles_m1 if c.closed]
 
@@ -83,37 +96,37 @@ def compute_fib(
     signal: Signal,
     candles_m1: Sequence[Candle],
     live_price: Optional[float] = None,
+    zone: Optional[str] = None,
 ) -> FibSetup:
-    """Calcule L, H et les niveaux. Recalcule si un nouveau sommet arrive avant le repli."""
+    """H = plus haut depuis le signal. L = plus bas des 20 bougies avant H."""
+    chosen = zone or fib_zone()
     closed = _closed(candles_m1)
     signal_idx = _signal_index(signal, closed)
-    setup = FibSetup(reason=f"{signal.symbol}: Fibonacci en attente du sommet")
+    setup = FibSetup(reason=f"{signal.symbol}: Fibonacci en attente du sommet", zone=chosen)
     if signal_idx is None or signal_idx < FIB_LOOKBACK:
         setup.reason = f"{signal.symbol}: historique insuffisant pour Fibonacci"
         return setup
 
     high_index = signal_idx
     high = closed[signal_idx].high
-    pullback_seen = False
-    confirmed = False
+    # Nouveau sommet avant l'entrée : recalculer H, donc la confirmation et le repli.
     for i in range(signal_idx + 1, len(closed)):
-        candle = closed[i]
-        if (not pullback_seen) and candle.high > high:
-            high = candle.high
+        if closed[i].high > high:
+            high = closed[i].high
             high_index = i
-            confirmed = False
-            continue
-        after = i - high_index
-        if after >= FIB_CONFIRM_CANDLES:
-            window = closed[high_index + 1 : high_index + 1 + FIB_CONFIRM_CANDLES]
-            confirmed = len(window) == FIB_CONFIRM_CANDLES and all(c.high <= high for c in window)
-        if confirmed and high_index >= FIB_LOOKBACK:
-            low_i = min(c.low for c in closed[high_index - FIB_LOOKBACK : high_index])
-            levels_i = fib_levels(high, low_i)
-            zone_low = min(levels_i["61.8"], levels_i["38.2"])
-            zone_high = max(levels_i["61.8"], levels_i["38.2"])
-            if after >= FIB_CONFIRM_CANDLES and candle.low <= zone_high and candle.high >= zone_low:
-                pullback_seen = True
+
+    candles_after_signal = len(closed) - signal_idx - 1
+    confirmed = False
+    if high_index + FIB_CONFIRM_CANDLES < len(closed):
+        window = closed[high_index + 1 : high_index + 1 + FIB_CONFIRM_CANDLES]
+        confirmed = len(window) == FIB_CONFIRM_CANDLES and all(c.high <= high for c in window)
+
+    if not confirmed and candles_after_signal >= FIB_ENTRY_WINDOW:
+        setup.high = high
+        setup.high_index = high_index
+        setup.cancelled = True
+        setup.reason = f"{signal.symbol}: pas de H confirmé 10 bougies après le signal"
+        return setup
 
     if high_index < FIB_LOOKBACK:
         setup.reason = f"{signal.symbol}: pas 20 bougies avant le sommet"
@@ -122,6 +135,7 @@ def compute_fib(
     before = closed[high_index - FIB_LOOKBACK : high_index]
     low = min(c.low for c in before)
     levels = fib_levels(high, low)
+    zone_low, zone_high = zone_bounds(levels, chosen)
     setup.low = low
     setup.high = high
     setup.high_index = high_index
@@ -129,6 +143,8 @@ def compute_fib(
     setup.level_500 = levels["50"]
     setup.level_618 = levels["61.8"]
     setup.level_786 = levels["78.6"]
+    setup.zone_low = zone_low
+    setup.zone_high = zone_high
     setup.confirmed = confirmed
     impulse = (high - low) / low if low > 0 else 0.0
     setup.impulse_ok = impulse + 1e-15 >= FIB_MIN_IMPULSE_PCT / 100.0
@@ -142,11 +158,11 @@ def compute_fib(
         setup.reason = f"{signal.symbol}: prix sous 78,6 % ({setup.level_786:.8f})"
         return setup
 
-    zone_low = min(setup.level_618, setup.level_382)
-    zone_high = max(setup.level_618, setup.level_382)
-    if setup.confirmed and live_price is not None and zone_low <= live_price <= zone_high:
-        pullback_seen = True
-    setup.pullback_seen = pullback_seen
+    pullback_low = min(prices_after) if prices_after else None
+    # Le bas du repli touche la zone s'il atteint le haut de la zone.
+    # Un bas sous 61,8 % a traversé la zone ; l'annulation reste sous 78,6 %.
+    if confirmed and pullback_low is not None and pullback_low <= zone_high:
+        setup.pullback_seen = True
 
     if len(after_high) > FIB_ENTRY_WINDOW:
         setup.expired = True
@@ -161,11 +177,11 @@ def compute_fib(
         return setup
     if not setup.pullback_seen:
         setup.reason = (
-            f"{signal.symbol}: attente du repli dans la zone "
-            f"{setup.level_382:.8f}–{setup.level_618:.8f}"
+            f"{signal.symbol}: le bas du repli n'a pas touché la zone {chosen} "
+            f"{zone_high:.8f}–{zone_low:.8f}"
         )
         return setup
-    setup.reason = f"{signal.symbol}: zone Fibonacci atteinte, attente de la bougie d'entrée"
+    setup.reason = f"{signal.symbol}: zone {chosen} touchée, attente de la bougie d'entrée"
     return setup
 
 
@@ -173,11 +189,12 @@ def _check_entry(
     signal: Signal,
     closed: Sequence[Candle],
     live_price: Optional[float] = None,
+    zone: Optional[str] = None,
 ) -> tuple[Optional[AgentVerdict], FibSetup]:
-    setup = compute_fib(signal, closed, live_price=live_price)
+    setup = compute_fib(signal, closed, live_price=live_price, zone=zone)
     if setup.cancelled or setup.expired or not setup.confirmed or not setup.impulse_ok or not setup.pullback_seen:
         return None, setup
-    if len(closed) < 2 or setup.level_618 is None or setup.high_index is None:
+    if len(closed) < 2 or setup.level_618 is None or setup.high is None or setup.high_index is None:
         return None, setup
     candle = closed[-1]
     previous = closed[-2]
@@ -190,13 +207,14 @@ def _check_entry(
         candle.is_green
         and candle.close > previous.high
         and candle.close + 1e-15 >= setup.level_618
+        and candle.close < setup.high
     ):
         verdict = AgentVerdict(
             AGENT_NAME,
             True,
             (
                 f"{signal.symbol}: ENTRÉE, verte au-dessus du haut précédent, "
-                f"clôture >= 61,8 % ({setup.level_618:.8f})"
+                f"clôture >= 61,8 % ({setup.level_618:.8f}) et sous H ({setup.high:.8f})"
             ),
         )
         return verdict, setup
@@ -208,7 +226,6 @@ def tracking_done(
     candles_m1: Sequence[Candle],
     live_price: Optional[float] = None,
 ) -> bool:
-    """Le suivi est fini si le repli est annulé ou si les 10 bougies après H sont passées."""
     fib = compute_fib(signal, candles_m1, live_price=live_price)
     return fib.cancelled or fib.expired
 

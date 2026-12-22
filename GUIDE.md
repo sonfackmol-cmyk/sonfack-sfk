@@ -14,9 +14,9 @@ Bot de scalping meme coins, **100 % automatique**. Le déploiement actuel tourne
 
 1. **Scout** — bougie M1 verte, volume ≥ 3× la moyenne des 20 précédentes.
 2. **Filtre** — liquidité, spread, profondeur, pas déjà envolé.
-3. **Marché** — BTC stable.
-4. **Tendance** — M5 et M15 haussiers.
-5. **Fibonacci** — seul à toucher à Fibonacci. Calcule L, H, les niveaux et l'entrée. Dit ENTRÉE quand le repli est prêt. Les setups A et B sont supprimés.
+3. **Marché** — refuse si plus de la moitié des meme coins surveillés perdent plus de 2 % sur 15 min. Aucun filtre sur le BTC.
+4. **Tendance** — M5 EMA9 > EMA21, et dernière clôture M15 au-dessus de l'EMA50.
+5. **Fibonacci** — H confirmé par 2 bougies, L = plus bas des 20 bougies avant H, zone V1 (38,2–61,8 %) ou V2 (50–61,8 %). Le dashboard affiche la ZONE en cours. Dit ENTRÉE quand le repli est prêt.
 6. **Risque** — 20 USDT, 2 positions max, pauses et arrêt du jour.
 7. **Sortie** — seul agent qui vend. TP +2,7 %, SL −1,5 %, puis règles de suivi.
 8. **Maître** — seul agent qui achète, si Fibonacci dit ENTRÉE et que Filtre, Marché, Tendance et Risque disent OUI.

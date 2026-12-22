@@ -142,6 +142,66 @@ def test_fib_g_expires_10_candles_after_peak():
     assert tracking_done(_sig(series), series) is True
 
 
+def test_fib_zone_v1_and_v2_bounds():
+    from sonfack_sfk.agents.fibonacci import zone_bounds
+
+    levels = fib_levels(1.10, 1.00)
+    v1_low, v1_high = zone_bounds(levels, "V1")
+    v2_low, v2_high = zone_bounds(levels, "V2")
+    assert round(v1_high, 4) == 1.0618
+    assert round(v1_low, 4) == 1.0382
+    assert round(v2_high, 4) == 1.0500
+    assert round(v2_low, 4) == 1.0382
+
+
+def test_fib_pullback_low_must_touch_the_active_zone():
+    # Bas 1,055 : touche V1 (haut 1,0618), pas V2 (haut 1,0500).
+    series = _base_before_peak() + [_signal(), _peak(), *_confirm()]
+    series.append(candle(24, 1.075, 1.075, 1.055, 1.06, 100))
+    sig = _sig(series)
+    assert compute_fib(sig, series, zone="V1").pullback_seen is True
+    assert compute_fib(sig, series, zone="V2").pullback_seen is False
+    series.append(candle(25, 1.06, 1.06, 1.05, 1.052, 100))
+    assert compute_fib(sig, series, zone="V2").pullback_seen is True
+
+
+def test_fib_entry_close_must_stay_below_h():
+    series = _series()
+    # Clôture égale à H : refusée. Le haut de la bougie ne dépasse pas H.
+    series[-1] = candle(25, 1.09, 1.10, 1.05, 1.10, 140)
+    assert fibonacci(_sig(series), series).yes is False
+    # Clôture exactement au niveau 61,8 %, au-dessus du haut précédent, et sous H.
+    series[-2] = candle(24, 1.04, 1.038, 1.03, 1.032, 120)
+    series[-1] = candle(25, 1.032, 1.05, 1.03, 1.0382, 140)
+    verdict = fibonacci(_sig(series), series)
+    assert verdict.yes is True
+    assert "ENTRÉE" in verdict.reason
+
+
+def test_fib_cancel_if_no_confirmed_high_10_candles_after_signal():
+    series = _base_before_peak() + [_signal()]
+    for i in range(9):
+        # Chaque bougie fait un nouveau sommet : H n'a jamais 2 bougies de confirmation.
+        series.append(candle(21 + i, 1.03, 1.05 + i * 0.01, 1.02, 1.04, 100))
+    fib = compute_fib(_sig(series), series)
+    assert fib.cancelled is False
+    series.append(candle(30, 1.04, 1.20, 1.03, 1.10, 100))
+    fib = compute_fib(_sig(series), series)
+    assert fib.cancelled is True
+    assert "pas de H confirmé" in fib.reason
+    assert tracking_done(_sig(series), series) is True
+
+
+def test_fib_new_high_before_entry_recalculates():
+    series = _series()
+    series.append(candle(26, 1.078, 1.12, 1.07, 1.11, 150))
+    fib = compute_fib(_sig(series), series)
+    assert fib.high == 1.12
+    assert fib.confirmed is False
+    assert fib.pullback_seen is False
+    assert fibonacci(_sig(series), series).yes is False
+
+
 def test_one_buy_per_signal():
     series = _series()
     sig = _sig(series)

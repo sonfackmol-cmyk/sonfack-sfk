@@ -10,7 +10,7 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 | Trading réel impossible sans accord explicite. Verrou par défaut | `config.py` `LIVE_TRADING_HARD_LOCK`, `ALLOW_LIVE_TRADING`, `assert_demo_only` | `tests/test_config_lock.py::test_live_env_rejected` |
 | Capital bot 100 USDT même si le compte démo a plus | `config.py` `BOT_CAPITAL_USDT`, `engine.py` `Engine.__init__` lit `bot_cash` | `tests/test_spec.py::test_capital_and_fee_constants` |
 | Achat seul, pas de levier, paires USDT | `ws_api.py` `market_buy_quote` side BUY ; `pairs.py` `verify_against_exchange` garde `quoteAsset == USDT` | `tests/test_spec.py::test_telegram_alerts_are_french_and_orders_stay_on_demo_ws`, `test_meme_list_daily_verification_keeps_only_trading_usdt` |
-| Frais 0,1 % par ordre | `config.py` `FEE_RATE = 0.001`, `engine.py` `_finalize_exit`, `backtest.py` | `tests/test_spec.py::test_capital_and_fee_constants` ; backtest `docs/backtest_6_mois.json` |
+| Frais 0,1 % par ordre. Backtest : glissement 0,05 % | `config.py` `FEE_RATE = 0.001`, `BACKTEST_SLIPPAGE = 0.0005`, `engine.py` `_finalize_exit`, `backtest.py` | `tests/test_spec.py::test_capital_and_fee_constants` ; backtest `docs/backtest_6_mois.json` |
 | Aucune IA dans la décision | modules `agents/*.py`, indicateurs seulement | recherche : aucun appel de modèle dans `src/` |
 | Décision sous 200 ms après clôture M1, hors réseau, latence mesurée et affichée | `engine.py` `_try_entry` mesure `t_decision` après les appels réseau ; `maitre.evaluate` refuse `>= 200` ms ; `app.js` affiche `latency_ms` | `tests/test_latency.py::test_decision_under_200ms`, `tests/test_spec.py::test_full_decision_chain_under_200ms`, `test_maitre_freshness_and_latency_budget`. Mesure locale chaîne complète : p50 0,251 ms, p95 0,32 ms, max 0,44 ms |
 | Donnée de plus de 3 s : pas d'achat | `maitre.py` `evaluate`, `engine.py` `_try_entry` mesure l'âge avant le rafraîchissement réseau | `tests/test_agents.py::test_maitre_requires_all_yes_and_fresh_data`, `tests/test_spec.py::test_maitre_freshness_and_latency_budget` (3,0 s autorisé, 3,01 s refusé) |
@@ -41,15 +41,15 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 
 | Règle | Fichier / fonction | Preuve |
 | --- | --- | --- |
-| Refuse si BTC baisse de plus de 0,8 % en 15 min | `marche.py` `evaluate` | `tests/test_agents.py::test_marche_btc_drop_and_ema` ; exactement −0,8 % accepté, au-delà refusé dans `tests/test_spec.py::test_marche_drop_of_exactly_0_8_pct_is_allowed` |
-| Refuse si la clôture M15 BTC est sous son EMA50 | `marche.py` `evaluate` | `test_marche_btc_drop_and_ema` |
+| Aucun trade ni filtre sur le BTC | `marche.py`, `engine.py`, `backtest.py` | `tests/test_agents.py::test_marche_refuses_when_more_than_half_drop_more_than_2_pct` |
+| Refuse si plus de la moitié des meme coins surveillés perdent plus de 2 % sur 15 min | `marche.py` `evaluate` ; « plus de la moitié » est strict, −2 % exactement ne compte pas | même test ; bornes dans `tests/test_spec.py::test_marche_exactly_half_or_exactly_minus_2_pct_is_allowed` |
 
 ## Agent 4 — TENDANCE
 
 | Règle | Fichier / fonction | Preuve |
 | --- | --- | --- |
 | M5 EMA9 > EMA21 | `tendance.py` `evaluate` | `tests/test_agents.py::test_tendance_requires_ema_stack` |
-| Prix M15 strictement au-dessus de l'EMA50 | `tendance.py` `evaluate` | `tests/test_spec.py::test_tendance_requires_m15_strictly_above_ema50` |
+| Dernière clôture M15 strictement au-dessus de l'EMA50. Le prix courant n'est pas utilisé | `tendance.py` `evaluate` | `tests/test_spec.py::test_tendance_requires_m15_strictly_above_ema50` |
 
 ## Agent 5 — FIBONACCI
 
@@ -57,17 +57,19 @@ Chaque règle indique le fichier, la fonction, et le test qui la prouve. Les tes
 | --- | --- | --- |
 | Stratégie unique : repli Fibonacci. Setups A et B supprimés | `agents/fibonacci.py` ; plus de `sniper.py` ni de drapeaux A/B dans `config.py` | `tests/test_agents.py::test_setups_a_and_b_are_gone` |
 | Seul à toucher à Fibonacci. Calcule L, H, les niveaux et l'entrée | `fibonacci.py` `compute_fib`, `evaluate` | `tests/test_fibonacci.py` |
-| a) creux L = plus bas des 20 bougies avant le sommet | `fibonacci.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
-| b) sommet H confirmé par 2 bougies clôturées qui ne le dépassent pas | `fibonacci.py` `compute_fib` | `test_fib_b_peak_confirmed_by_two_closed_candles` |
-| c) impulsion (H − L) / L ≥ 2 % | `fibonacci.py` `compute_fib`, `FIB_MIN_IMPULSE_PCT` | `test_fib_c_impulse_requires_two_percent` |
-| d) niveaux 38,2 / 50 / 61,8 / 78,6 | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels` |
-| e) le prix redescend dans la zone 38,2 % – 61,8 % | `fibonacci.py` `compute_fib` | `test_fib_e_price_must_reenter_zone`, `test_fib_d_and_example_buy_zone` |
-| f) bougie verte, au-dessus du haut précédent, clôture ≥ 61,8 %. L'agent dit ENTRÉE | `fibonacci.py` `_check_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618` |
-| g) annulation sous 78,6 %, nouveau sommet avant le repli, ou 10 bougies après H | `fibonacci.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_g_new_high_before_pullback_recalculates`, `test_fib_g_expires_10_candles_after_peak` |
-| Exemple L=1,00 H=1,10 : zone 1,0618–1,0382, annulation sous 1,0214 | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels`, `test_fib_g_cancel_below_786` |
+| H d'abord : plus haut depuis le signal, confirmé par 2 bougies clôturées qui ne le dépassent pas | `fibonacci.py` `compute_fib` | `test_fib_b_peak_confirmed_by_two_closed_candles` |
+| L ensuite : plus bas des 20 bougies avant H | `fibonacci.py` `compute_fib` | `test_fib_a_low_is_lowest_of_20_before_peak` |
+| Impulsion (H − L) / L ≥ 2 % | `fibonacci.py` `compute_fib`, `FIB_MIN_IMPULSE_PCT` | `test_fib_c_impulse_requires_two_percent` |
+| Niveaux 38,2 / 50 / 61,8 / 78,6. Niveau = H − ratio × (H − L) | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels` |
+| ZONE V1 = 38,2–61,8 %. ZONE V2 = 50–61,8 %. Paramètre `FIB_ZONE` | `config.py` `fib_zone`, `fibonacci.py` `zone_bounds` | `test_fib_zone_v1_and_v2_bounds` |
+| Le bas du repli doit toucher la zone : le plus bas après H atteint le haut de la zone. Un bas sous 61,8 % a traversé la zone ; l'annulation reste sous 78,6 % | `fibonacci.py` `compute_fib` | `test_fib_e_price_must_reenter_zone`, `test_fib_pullback_low_must_touch_the_active_zone` |
+| ENTRÉE : bougie M1 verte, clôture au-dessus du haut précédent, clôture ≥ 61,8 % et sous H | `fibonacci.py` `_check_entry` | `test_fib_f_entry_green_above_previous_high_and_close_at_least_618`, `test_fib_entry_close_must_stay_below_h` |
+| Annulation : prix sous 78,6 %, 10 bougies après H sans entrée, ou pas de H confirmé 10 bougies après le signal | `fibonacci.py` `compute_fib` | `test_fib_g_cancel_below_786`, `test_fib_g_expires_10_candles_after_peak`, `test_fib_cancel_if_no_confirmed_high_10_candles_after_signal` |
+| Nouveau sommet avant l'entrée : recalculer H, L, confirmation et repli | `fibonacci.py` `compute_fib` | `test_fib_g_new_high_before_pullback_recalculates`, `test_fib_new_high_before_entry_recalculates` |
+| Exemple L=1,00 H=1,10 : V1 1,0618–1,0382, V2 1,0500–1,0382, annulation sous 1,0214 | `fibonacci.py` `fib_levels` | `test_fib_numeric_example_levels`, `test_fib_zone_v1_and_v2_bounds`, `test_fib_g_cancel_below_786` |
 | Un seul achat par signal | `fibonacci.py` `evaluate`, `engine.py` `_try_entry` | `test_one_buy_per_signal` |
 | Un coin a un seul état : SIGNAL, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ | `coin_state.py` `CoinBook` ; `engine.py` | `tests/test_coin_state.py` |
-| Dashboard affiche l'état de chaque coin suivi, et « Stratégie unique : repli Fibonacci » | `static/index.html`, `static/app.js`, `engine.py` `snapshot` | `tests/test_spec.py::test_dashboard_shows_required_french_items` |
+| Dashboard affiche l'état de chaque coin suivi, « Stratégie unique : repli Fibonacci », et la ZONE en cours | `static/index.html`, `static/app.js`, `engine.py` `snapshot`, `config.py` `zone_label` | `tests/test_spec.py::test_dashboard_shows_required_french_items` |
 | Agents 2 à 4 réévalués pendant l'attente du repli | `engine.py` `_track_signal` | suivi tick |
 | Niveaux Fibonacci affichés sur le graphique du coin suivi | `engine.py` `snapshot`, `static/app.js` | graphique dashboard |
 

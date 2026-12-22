@@ -141,6 +141,10 @@ function renderTables(s) {
   if (setupLine) {
     setupLine.textContent = s.setup_actif || "Stratégie unique : repli Fibonacci";
   }
+  const zoneLine = document.getElementById("zoneLine");
+  if (zoneLine) {
+    zoneLine.textContent = s.zone || "ZONE : V1 (38,2 % – 61,8 %)";
+  }
   document.getElementById("resumeBtn").hidden = !s.buys_halted;
 
   const scanBody = document.querySelector("#scanTable tbody");
@@ -201,7 +205,8 @@ function renderTables(s) {
         g.stroke();
       });
       if (legend) {
-        legend.textContent = lines.filter(([, value]) => value != null).map(([label, value]) => `${label} ${fmt(value, 8)}`).join(" · ");
+        const zone = fib.zone ? `ZONE ${fib.zone}` : "";
+        legend.textContent = [zone, ...lines.filter(([, value]) => value != null).map(([label, value]) => `${label} ${fmt(value, 8)}`)].filter(Boolean).join(" · ");
       }
     } else if (legend) {
       legend.textContent = "";

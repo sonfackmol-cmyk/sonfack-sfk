@@ -68,14 +68,15 @@ FILTER_MIN_ASK_USDT_WITHIN_PCT = 0.5
 FILTER_MIN_ASK_USDT = 2_000.0
 FILTER_MAX_RISE_15M_PCT = 8.0
 
-MARKET_BTC_DROP_15M_PCT = 0.8
-MARKET_BTC_EMA_PERIOD = 50
+MARKET_MEME_DROP_15M_PCT = 2.0
+BACKTEST_SLIPPAGE = 0.0005  # 0,05 %
 
 TREND_EMA_FAST = 9
 TREND_EMA_SLOW = 21
 TREND_EMA_M15 = 50
 
-# Stratégie unique : repli Fibonacci. Mêmes règles que l'ancien setup C.
+# Stratégie unique : repli Fibonacci V2. ZONE = V1 ou V2, choisie au backtest.
+FIB_ZONE = "V1"
 FIB_LOOKBACK = 20
 FIB_MIN_IMPULSE_PCT = 2.0
 FIB_LEVEL_382 = 0.382
@@ -194,9 +195,23 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL", "").strip()
 
 
+def fib_zone() -> str:
+    raw = os.environ.get("FIB_ZONE", FIB_ZONE).strip().upper()
+    if raw not in ("V1", "V2"):
+        return FIB_ZONE
+    return raw
+
+
 def strategy_label() -> str:
     """Libellé dashboard de la stratégie unique."""
     return "Stratégie unique : repli Fibonacci"
+
+
+def zone_label() -> str:
+    zone = fib_zone()
+    if zone == "V2":
+        return "ZONE : V2 (50 % – 61,8 %)"
+    return "ZONE : V1 (38,2 % – 61,8 %)"
 
 
 def assert_public_market_url(url: str) -> None:

@@ -45,6 +45,7 @@ from sonfack_sfk.config import (
     binance_credentials,
     execution_mode,
     strategy_label,
+    zone_label,
 )
 from sonfack_sfk.journal import Journal
 from sonfack_sfk.models import BookTop, Candle, MarketSnapshot, Position, Signal
@@ -92,7 +93,6 @@ class Engine:
         self.exchange_symbols: dict[str, dict[str, Any]] = {}
         self.filters: dict[str, dict[str, float]] = {}
         self.markets: dict[str, MarketSnapshot] = {}
-        self.btc = MarketSnapshot(symbol="BTCUSDT", last_price=0.0, last_event_ms=0)
         self.pending_signals: dict[str, Signal] = {}
         self.coins = CoinBook()
         self.positions: dict[str, Position] = {}
@@ -161,14 +161,13 @@ class Engine:
                 "closes": [c.close for c in snap.candles_m1[-60:]],
                 "fib": fib,
             }
-        if self.btc.candles_m1:
-            charts["BTCUSDT"] = {"closes": [c.close for c in self.btc.candles_m1[-60:]], "fib": None}
         return {
             "name": "SONFACK SFK",
             "mode": "DEMO",
             "execution_mode": self.execution_mode,
             "badge": "MODE DÉMO VIRTUEL – 100 USDT" if self.paper else "",
             "setup_actif": strategy_label(),
+            "zone": zone_label(),
             "coins": self._coin_rows(),
             "live_locked": True,
             "bot_cash": round(self.bot_cash, 4),
@@ -200,7 +199,7 @@ class Engine:
 
     def health(self) -> dict[str, Any]:
         now = _now_ms()
-        newest = self.btc.last_event_ms
+        newest = 0
         for snap in self.markets.values():
             if snap.last_event_ms > newest:
                 newest = snap.last_event_ms
@@ -254,7 +253,7 @@ class Engine:
         await self._recover_positions()
         if self.demo_ok:
             streams = []
-            for symbol in ["BTCUSDT", *self.symbols]:
+            for symbol in self.symbols:
                 low = symbol.lower()
                 streams.extend(
                     [
@@ -309,7 +308,7 @@ class Engine:
                 await self._refresh_universe()
                 await self._bootstrap_history()
                 streams = []
-                for symbol in ["BTCUSDT", *self.symbols]:
+                for symbol in self.symbols:
                     low = symbol.lower()
                     streams.extend(
                         [
@@ -377,7 +376,7 @@ class Engine:
         if needs_daily_check(data, today):
             data = verify_against_exchange(mapping)
         self.symbols = [s for s in data.get("symbols", []) if s in mapping]
-        keep = set(self.symbols) | {"BTCUSDT"}
+        keep = set(self.symbols)
         self.exchange_symbols = {symbol: mapping[symbol] for symbol in keep if symbol in mapping}
         mapping = self.exchange_symbols
         for symbol in self.symbols:
@@ -389,7 +388,7 @@ class Engine:
             self.markets[symbol].status = status
 
     async def _bootstrap_history(self) -> None:
-        symbols = ["BTCUSDT", *self.symbols]
+        symbols = list(self.symbols)
         sem = asyncio.Semaphore(8)
 
         async def load(symbol: str) -> None:
@@ -417,7 +416,7 @@ class Engine:
                 except Exception as exc:  # noqa: BLE001
                     log.warning("Historique %s: %s", symbol, exc)
                     return
-                snap = self.btc if symbol == "BTCUSDT" else self.markets.setdefault(
+                snap = self.markets.setdefault(
                     symbol, MarketSnapshot(symbol=symbol, last_price=0.0, last_event_ms=0)
                 )
                 snap.candles_m1 = m1
@@ -552,7 +551,7 @@ class Engine:
                 quote_volume=float(k.get("q", 0.0)),
                 closed=bool(k["x"]),
             )
-            snap = self.btc if symbol == "BTCUSDT" else self.markets.get(symbol)
+            snap = self.markets.get(symbol)
             if snap is None:
                 return
             interval = k["i"]
@@ -568,11 +567,10 @@ class Engine:
             if interval == "1m" and candle.closed:
                 if len(snap.candles_m1) >= 16:
                     snap.price_15m_ago = snap.candles_m1[-16].close
-                if symbol != "BTCUSDT":
-                    asyncio.create_task(self._on_m1_close(symbol, candle))
+                asyncio.create_task(self._on_m1_close(symbol, candle))
         elif event == "bookTicker" or ("b" in data and "a" in data and "s" in data):
             symbol = data["s"]
-            snap = self.btc if symbol == "BTCUSDT" else self.markets.get(symbol)
+            snap = self.markets.get(symbol)
             if snap is None:
                 return
             snap.book = BookTop(
@@ -592,7 +590,7 @@ class Engine:
                 asyncio.create_task(self._track_signal(symbol))
         elif event in ("trade", "aggTrade"):
             symbol = data.get("s")
-            snap = self.btc if symbol == "BTCUSDT" else self.markets.get(symbol)
+            snap = self.markets.get(symbol)
             if snap is None:
                 return
             price = float(data.get("p") or 0)
@@ -725,11 +723,7 @@ class Engine:
             status=snap.status,
         )
         self._pulse("filtre", "oui" if v_filtre.yes else "refus", v_filtre.reason)
-        v_marche = marche(
-            btc_price=self.btc.last_price,
-            btc_price_15m_ago=self.btc.price_15m_ago,
-            btc_m15=self.btc.candles_m15,
-        )
+        v_marche = marche(self._meme_changes_15m())
         self._pulse("marche", "oui" if v_marche.yes else "refus", v_marche.reason)
         v_tendance = tendance(symbol, snap.candles_m5, snap.candles_m15, snap.last_price)
         self._pulse("tendance", "oui" if v_tendance.yes else "refus", v_tendance.reason)
@@ -1346,6 +1340,16 @@ class Engine:
         row["state"] = state
         row["detail"] = detail
         row["pulse"] = _now_ms()
+
+    def _meme_changes_15m(self) -> list[float | None]:
+        changes: list[float | None] = []
+        for symbol in self.symbols:
+            snap = self.markets.get(symbol)
+            if snap is None or snap.price_15m_ago is None or snap.price_15m_ago <= 0 or snap.last_price <= 0:
+                changes.append(None)
+                continue
+            changes.append((snap.last_price / snap.price_15m_ago - 1.0) * 100.0)
+        return changes
 
     def _coin_rows(self) -> list[dict[str, str]]:
         rows = self.coins.rows()

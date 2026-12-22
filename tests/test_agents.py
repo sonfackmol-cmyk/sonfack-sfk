@@ -57,26 +57,21 @@ def test_filtre_thresholds():
     assert filtre("PEPEUSDT", quote_volume_24h=6_000_000, book=_book(), asks=[(1.0, 3000)], last_price=1.0, price_15m_ago=1.0, status="HALT").yes is False
 
 
-def test_marche_btc_drop_and_ema():
-    m15 = flat_series(60, price=100)
-    # série haussière pour EMA
-    rising = [candle(i, 100 + i, 101 + i, 99 + i, 100.5 + i, 10) for i in range(60)]
-    ok = marche(btc_price=100, btc_price_15m_ago=100, btc_m15=rising)
-    assert ok.yes is True
-    drop = marche(btc_price=99.1, btc_price_15m_ago=100, btc_m15=rising)
-    assert drop.yes is False
-    falling = [candle(i, 200 - i, 201 - i, 199 - i, 199.5 - i, 10) for i in range(60)]
-    below = marche(btc_price=140, btc_price_15m_ago=140, btc_m15=falling)
-    assert below.yes is False
+def test_marche_refuses_when_more_than_half_drop_more_than_2_pct():
+    # 4 coins : exactement la moitié à −2,01 % reste autorisée ; 3/4 est un refus.
+    assert marche([-2.01, -2.01, 0.0, 1.0]).yes is True
+    assert marche([-2.01, -2.01, -2.5, 1.0]).yes is False
+    # exactement −2 % ne compte pas comme une perte de plus de 2 %
+    assert marche([-2.0, -2.0, -2.0, 0.5]).yes is True
+    assert marche([]).yes is False
 
 
 def test_tendance_requires_ema_stack():
     rising5 = [candle(i, 10 + i * 0.1, 10.2 + i * 0.1, 9.9 + i * 0.1, 10.15 + i * 0.1, 10) for i in range(40)]
     rising15 = [candle(i, 10 + i * 0.1, 10.2 + i * 0.1, 9.9 + i * 0.1, 10.15 + i * 0.1, 10) for i in range(60)]
-    last = rising15[-1].close + 1
-    assert tendance("PEPEUSDT", rising5, rising15, last).yes is True
+    assert tendance("PEPEUSDT", rising5, rising15, 0.0).yes is True
     falling5 = [candle(i, 20 - i * 0.1, 20.1 - i * 0.1, 19.8 - i * 0.1, 19.9 - i * 0.1, 10) for i in range(40)]
-    assert tendance("PEPEUSDT", falling5, rising15, last).yes is False
+    assert tendance("PEPEUSDT", falling5, rising15, 999.0).yes is False
 
 
 def test_fibonacci_says_entree_only_on_pullback_entry():

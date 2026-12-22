@@ -1,4 +1,4 @@
-"""Backtest 6 mois avec les mêmes modules d'agents et frais 0,1 % par ordre.
+"""Backtest 6 mois avec les mêmes modules d'agents, frais 0,1 % par ordre et glissement 0,05 %.
 
 Les archives data.binance.vision fournissent les bougies, pas le carnet
 historique. Les contrôles spread et profondeur du FILTRE sont donc
@@ -25,7 +25,10 @@ from sonfack_sfk.agents.scout import evaluate as scout_eval, volume_ratio
 from sonfack_sfk.agents.fibonacci import evaluate as fib_eval, tracking_done
 from sonfack_sfk.agents.sortie import sl_price, tp_price, trailed_sl_price
 from sonfack_sfk.agents.tendance import evaluate as tendance_eval
+import os
+
 from sonfack_sfk.config import (
+    BACKTEST_SLIPPAGE,
     BOT_CAPITAL_USDT,
     DAILY_TARGET_USDT,
     FEE_RATE,
@@ -159,23 +162,38 @@ def run_backtest(
     start_ms: Optional[int] = None,
     end_ms: Optional[int] = None,
     label: str = "6 mois",
+    zone: str = "V1",
+) -> dict:
+    previous_zone = os.environ.get("FIB_ZONE")
+    os.environ["FIB_ZONE"] = zone
+    try:
+        return _run_backtest(symbols, start_ms, end_ms, label, zone)
+    finally:
+        if previous_zone is None:
+            os.environ.pop("FIB_ZONE", None)
+        else:
+            os.environ["FIB_ZONE"] = previous_zone
+
+
+def _run_backtest(
+    symbols: Optional[list[str]],
+    start_ms: Optional[int],
+    end_ms: Optional[int],
+    label: str,
+    zone: str,
 ) -> dict:
     meme = json.loads((ROOT / "data" / "meme_coins.json").read_text())["symbols"]
     symbols = symbols or meme
     series_m1 = {s: load_csv(KLINE_DIR / f"{s}-1m.csv") for s in symbols}
     series_m5 = {s: resample(series_m1[s], 5) for s in symbols}
     series_m15 = {s: resample(series_m1[s], 15) for s in symbols}
-    btc_m1 = load_csv(KLINE_DIR / "BTCUSDT-1m.csv")
-    btc_m15 = resample(btc_m1, 15)
     symbols = [s for s in symbols if len(series_m1[s]) > 100]
-    if not symbols or not btc_m1:
+    if not symbols:
         raise RuntimeError("Klines manquantes. Lancer scripts/download_klines.py")
 
-    # index par open_time
     idx_m1 = {s: {c.open_time: i for i, c in enumerate(series_m1[s])} for s in symbols}
-    btc_idx = {c.open_time: i for i, c in enumerate(btc_m1)}
-    times = [c.open_time for c in btc_m1]
-    print(f"backtest: {len(symbols)} paires, {len(times)} bougies BTC M1", flush=True)
+    times = sorted({c.open_time for s in symbols for c in series_m1[s]})
+    print(f"backtest: {len(symbols)} paires, {len(times)} horodatages M1, zone {zone}", flush=True)
     # fenêtre 6 mois déjà dans les fichiers téléchargés
 
     cash = BOT_CAPITAL_USDT
@@ -192,8 +210,6 @@ def run_backtest(
 
     m5_ptr = {s: 0 for s in symbols}
     m15_ptr = {s: 0 for s in symbols}
-    btc15_ptr = 0
-
     def closed_until(series: list[Candle], ptr: int, t: int) -> int:
         while ptr + 1 < len(series) and series[ptr + 1].close_time <= t:
             ptr += 1
@@ -224,13 +240,13 @@ def run_backtest(
             reason = ""
             # SL / TP intra-bougie : SL prioritaire si les deux touchés
             if candle.low <= pos.sl:
-                exit_px = pos.sl
+                exit_px = pos.sl * (1.0 - BACKTEST_SLIPPAGE)
                 reason = "SL"
             elif candle.high >= pos.tp:
-                exit_px = pos.tp
+                exit_px = pos.tp * (1.0 - BACKTEST_SLIPPAGE)
                 reason = "TP"
             elif t - pos.opened_ms >= 15 * 60 * 1000:
-                exit_px = candle.close
+                exit_px = candle.close * (1.0 - BACKTEST_SLIPPAGE)
                 reason = "15 min"
             else:
                 gain = (candle.high / pos.entry - 1.0) * 100.0
@@ -341,27 +357,16 @@ def run_backtest(
                 price_15m_ago=price_15,
                 status="TRADING",
             )
-            # BTC
-            btc_i = None
-            # btc m1 aligné
-            # trouver index btc
-            # times est btc, donc index courant
-            # price 15m ago
-            # on utilise btc_m1
-            # localiser
-            # times[j]==t
-            # pour simplicité, recherche dichotomique légère
-            btc_i = btc_idx.get(t)
-            if btc_i is None:
-                continue
-            btc_price = btc_m1[btc_i].close
-            btc_ago = btc_m1[btc_i - 15].close if btc_i >= 15 else None
-            btc15_ptr = closed_until(btc_m15, btc15_ptr, t + 60_000)
-            v_marche = marche_eval(
-                btc_price=btc_price,
-                btc_price_15m_ago=btc_ago,
-                btc_m15=btc_m15[max(0, btc15_ptr - 80) : btc15_ptr + 1],
-            )
+            changes = []
+            for watched in symbols:
+                wi = idx_m1[watched].get(t)
+                if wi is None or wi < 15:
+                    changes.append(None)
+                    continue
+                prev = series_m1[watched][wi - 15].close
+                now_px = series_m1[watched][wi].close
+                changes.append((now_px / prev - 1.0) * 100.0 if prev else None)
+            v_marche = marche_eval(changes)
             m5_ptr[symbol] = closed_until(series_m5[symbol], m5_ptr[symbol], t + 60_000)
             m15_ptr[symbol] = closed_until(series_m15[symbol], m15_ptr[symbol], t + 60_000)
             v_tendance = tendance_eval(
@@ -407,7 +412,7 @@ def run_backtest(
                 # FIBONACCI a dit ENTRÉE mais un autre agent refuse : le signal reste suivi.
                 continue
             # achat
-            entry = candle.close
+            entry = candle.close * (1.0 + BACKTEST_SLIPPAGE)
             fee_in = POSITION_SIZE_USDT * FEE_RATE
             qty = (POSITION_SIZE_USDT - fee_in) / entry
             cash -= POSITION_SIZE_USDT
@@ -443,7 +448,7 @@ def run_backtest(
             known = [c for c in series if c.open_time < end_ms]
             if known:
                 last = known[-1]
-        proceeds = pos.qty * last.close
+        proceeds = pos.qty * last.close * (1.0 - BACKTEST_SLIPPAGE)
         fee_out = proceeds * FEE_RATE
         pnl = proceeds - pos.quote - fee_out
         cash += proceeds - fee_out
@@ -462,7 +467,9 @@ def run_backtest(
     profit_factor = (stats.gross_win / stats.gross_loss) if stats.gross_loss else (999.0 if stats.gross_win else 0.0)
     report = {
         "periode": f"{label} (archives data.binance.vision, klines mainnet)",
-        "strategie": "repli Fibonacci uniquement",
+        "strategie": "repli Fibonacci V2",
+        "zone": zone,
+        "glissement": "0,05 %",
         "note_demo": "La démo Binance n'a pas 6 mois d'historique. Backtest sur klines publiques mainnet.",
         "note_carnet": (
             "Spread et profondeur historiques indisponibles dans les klines. "
@@ -496,20 +503,50 @@ def run_backtest(
 
 
 def main() -> None:
-    windows = {
-        "six_mois": run_backtest(label="6 mois 2026-06-01 → 2026-12-21"),
-        "quatre_mois": run_backtest(
+    four = {}
+    for zone in ("V1", "V2"):
+        four[zone] = run_backtest(
             start_ms=_ms(2026, 6, 1),
             end_ms=_ms(2026, 10, 1),
-            label="4 mois 2026-06-01 → 2026-09-30",
-        ),
-        "deux_mois": run_backtest(
-            start_ms=_ms(2026, 10, 22),
-            end_ms=_ms(2026, 12, 22),
-            label="2 mois 2026-10-22 → 2026-12-21",
-        ),
+            label=f"4 mois 2026-06-01 → 2026-09-30 zone {zone}",
+            zone=zone,
+        )
+    chosen = "V1" if four["V1"]["pnl_net_usdt"] >= four["V2"]["pnl_net_usdt"] else "V2"
+    other = "V2" if chosen == "V1" else "V1"
+    validation = run_backtest(
+        start_ms=_ms(2026, 10, 22),
+        end_ms=_ms(2026, 12, 22),
+        label=f"2 mois 2026-10-22 → 2026-12-21 zone {chosen}",
+        zone=chosen,
+    )
+    other_oos = run_backtest(
+        start_ms=_ms(2026, 10, 22),
+        end_ms=_ms(2026, 12, 22),
+        label=f"2 mois 2026-10-22 → 2026-12-21 zone {other}, information seulement",
+        zone=other,
+    )
+    six = run_backtest(label=f"6 mois 2026-06-01 → 2026-12-21 zone {chosen}", zone=chosen)
+    gate = (
+        validation["pnl_net_usdt"] > 0
+        and (validation["profit_factor"] or 0) > 1.2
+        and validation["max_drawdown_pct"] < 10
+    )
+    report = {
+        "strategie": "repli Fibonacci V2",
+        "critere_choix": "PnL net des 4 premiers mois, égalité : V1",
+        "zone_choisie": chosen,
+        "zone_autre": other,
+        "gate_deploiement": {
+            "gain_net_positif": validation["pnl_net_usdt"] > 0,
+            "profit_factor_sup_1_2": (validation["profit_factor"] or 0) > 1.2,
+            "baisse_max_sous_10": validation["max_drawdown_pct"] < 10,
+            "passe": gate,
+        },
+        "quatre_mois": four,
+        "validation_deux_mois": validation,
+        "autre_zone_deux_mois": other_oos,
+        "six_mois_zone_choisie": six,
     }
-    report = {"strategie": "repli Fibonacci uniquement", "fenetres": windows}
     out = ROOT / "backtest_output"
     out.mkdir(exist_ok=True)
     (out / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

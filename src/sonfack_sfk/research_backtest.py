@@ -104,10 +104,7 @@ class MarketData:
     series_m1: dict
     series_m5: dict
     series_m15: dict
-    btc_m1: list
-    btc_m15: list
     idx_m1: dict
-    btc_idx: dict
     times: list[int]
 
 
@@ -115,19 +112,15 @@ def load_market() -> MarketData:
     meme = json.loads((ROOT / "data" / "meme_coins.json").read_text())["symbols"]
     series_m1 = {s: load_csv(KLINE_DIR / f"{s}-1m.csv") for s in meme}
     symbols = [s for s in meme if len(series_m1[s]) > 100]
-    btc_m1 = load_csv(KLINE_DIR / "BTCUSDT-1m.csv")
-    if not symbols or not btc_m1:
+    if not symbols:
         raise RuntimeError("Klines manquantes")
     return MarketData(
         symbols=symbols,
         series_m1=series_m1,
         series_m5={s: resample(series_m1[s], 5) for s in symbols},
         series_m15={s: resample(series_m1[s], 15) for s in symbols},
-        btc_m1=btc_m1,
-        btc_m15=resample(btc_m1, 15),
         idx_m1={s: {c.open_time: i for i, c in enumerate(series_m1[s])} for s in symbols},
-        btc_idx={c.open_time: i for i, c in enumerate(btc_m1)},
-        times=[c.open_time for c in btc_m1],
+        times=sorted({c.open_time for s in symbols for c in series_m1[s]}),
     )
 
 
@@ -170,8 +163,6 @@ def run_research(
         day = None
         m5_ptr = {s: 0 for s in symbols}
         m15_ptr = {s: 0 for s in symbols}
-        btc15_ptr = 0
-
         def closed_until(series, ptr, t):
             while ptr + 1 < len(series) and series[ptr + 1].close_time <= t:
                 ptr += 1
@@ -253,6 +244,8 @@ def run_research(
                     scored.append((volume_ratio(window) or 0.0, symbol, i, window))
             scored.sort(reverse=True)
             for ratio, symbol, i, window in scored:
+                if symbol in positions or symbol in pending:
+                    continue
                 pending[symbol] = Signal(
                     symbol=symbol,
                     candle=window[-1],
@@ -295,17 +288,16 @@ def run_research(
                     price_15m_ago=price_15,
                     status="TRADING",
                 )
-                btc_i = data.btc_idx.get(t)
-                if btc_i is None:
-                    continue
-                btc_price = data.btc_m1[btc_i].close
-                btc_ago = data.btc_m1[btc_i - 15].close if btc_i >= 15 else None
-                btc15_ptr = closed_until(data.btc_m15, btc15_ptr, t + 60_000)
-                v_marche = marche_eval(
-                    btc_price=btc_price,
-                    btc_price_15m_ago=btc_ago,
-                    btc_m15=data.btc_m15[max(0, btc15_ptr - 80) : btc15_ptr + 1],
-                )
+                changes = []
+                for watched in symbols:
+                    wi = data.idx_m1[watched].get(t)
+                    if wi is None or wi < 15:
+                        changes.append(None)
+                        continue
+                    prev = data.series_m1[watched][wi - 15].close
+                    now_px = data.series_m1[watched][wi].close
+                    changes.append((now_px / prev - 1.0) * 100.0 if prev else None)
+                v_marche = marche_eval(changes)
                 m5_ptr[symbol] = closed_until(data.series_m5[symbol], m5_ptr[symbol], t + 60_000)
                 m15_ptr[symbol] = closed_until(data.series_m15[symbol], m15_ptr[symbol], t + 60_000)
                 v_tendance = tendance_eval(
@@ -382,7 +374,7 @@ def run_research(
                     "sl": sl,
                     "tp": tp,
                     "sl_moved": False,
-                    "entry_type": kind,
+                    "entry_type": "FIB",
                 }
                 del pending[symbol]
 
