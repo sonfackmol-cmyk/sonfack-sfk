@@ -108,7 +108,8 @@ def test_tendance_requires_m15_strictly_above_ema50():
     assert tendance("PEPEUSDT", rising5, rising15, ema50 + 0.01).yes is True
 
 
-def test_sniper_pullback_and_ema_touch_must_be_inside_candle():
+def test_sniper_pullback_and_ema_touch_must_be_inside_candle(monkeypatch):
+    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_B_ENABLED", True)
     # La bougie signal reste sous le plus haut des 20 précédentes : pas de cassure.
     base = [candle(i, 1.0, 1.010, 0.998, 1.0, 100) for i in range(30)]
     signal = candle(30, 1.0, 1.008, 0.999, 1.004, 400)
@@ -251,6 +252,7 @@ def test_dashboard_shows_required_french_items():
         "STOP",
         "+30 USDT",
         "capital bot 100 USDT",
+        "Setup actif : C Fibonacci",
     ):
         assert label in html
     login = (ROOT / "src/sonfack_sfk/static/login.html").read_text(encoding="utf-8")

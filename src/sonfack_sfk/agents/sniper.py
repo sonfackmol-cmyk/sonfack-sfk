@@ -3,7 +3,9 @@
 Seul responsable des entrées et de Fibonacci.
 La stratégie Fibonacci est toujours active et calculée sur chaque coin signalé.
 
-Setups, priorité C puis A puis B. Un seul achat par signal.
+Live par défaut : setup C uniquement. Les setups A et B restent dans le code,
+désactivés par config. Si on les réactive, priorité C puis A puis B.
+Un seul achat par signal.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
+from sonfack_sfk import config
 from sonfack_sfk.config import (
     FIB_CONFIRM_CANDLES,
     FIB_ENTRY_WINDOW,
@@ -245,15 +248,21 @@ def tracking_done(
     candles_m1: Sequence[Candle],
     live_price: Optional[float] = None,
 ) -> bool:
-    """Le signal est terminé si A/B ont dépassé 10 bougies et si C est annulé ou expiré."""
+    """Le signal est terminé quand C est annulé ou expiré.
+
+    Si A ou B sont réactivés, il faut aussi avoir dépassé leur fenêtre de 10 bougies.
+    """
     closed = _closed(candles_m1)
     signal_idx = _signal_index(signal, closed)
     if signal_idx is None:
         return False
     after = len(closed) - signal_idx - 1
     fib = compute_fib(signal, closed, live_price=live_price)
-    c_done = fib.cancelled or fib.expired
-    return after > SNIPER_WINDOW_CANDLES and c_done
+    c_done = (not config.SNIPER_SETUP_C_ENABLED) or fib.cancelled or fib.expired
+    ab_enabled = config.SNIPER_SETUP_A_ENABLED or config.SNIPER_SETUP_B_ENABLED
+    if ab_enabled:
+        return after > SNIPER_WINDOW_CANDLES and c_done
+    return c_done
 
 
 def evaluate(
@@ -281,26 +290,34 @@ def evaluate(
             f"{signal.symbol}: en attente d'une bougie M1 après le signal",
         )
 
-    # C d'abord, toujours actif, même au-delà de la fenêtre A/B.
-    pattern_c, fib = _check_fib_entry(signal, closed, live_price=live_price)
-    if pattern_c is not None:
-        return pattern_c
+    # C d'abord, s'il est actif, même au-delà de la fenêtre A/B.
+    fib = compute_fib(signal, closed, live_price=live_price)
+    if config.SNIPER_SETUP_C_ENABLED:
+        pattern_c, fib = _check_fib_entry(signal, closed, live_price=live_price)
+        if pattern_c is not None:
+            return pattern_c
 
     if waited <= SNIPER_WINDOW_CANDLES:
-        pattern_a = _check_breakout_retest(signal, closed, signal_idx, after)
-        if pattern_a is not None:
-            return pattern_a
-        pattern_b = _check_pullback(signal, closed, signal_idx, after)
-        if pattern_b is not None:
-            return pattern_b
+        if config.SNIPER_SETUP_A_ENABLED:
+            pattern_a = _check_breakout_retest(signal, closed, signal_idx, after)
+            if pattern_a is not None:
+                return pattern_a
+        if config.SNIPER_SETUP_B_ENABLED:
+            pattern_b = _check_pullback(signal, closed, signal_idx, after)
+            if pattern_b is not None:
+                return pattern_b
 
-    if waited > SNIPER_WINDOW_CANDLES and (fib.cancelled or fib.expired):
+    ab_enabled = config.SNIPER_SETUP_A_ENABLED or config.SNIPER_SETUP_B_ENABLED
+    if ab_enabled and waited > SNIPER_WINDOW_CANDLES and (fib.cancelled or fib.expired or not config.SNIPER_SETUP_C_ENABLED):
         return AgentVerdict(
             AGENT_NAME,
             False,
             f"{signal.symbol}: fenêtre de 10 bougies M1 dépassée",
         )
-    detail = fib.reason or f"{signal.symbol}: aucun setup A, B ou C"
+    if config.SNIPER_SETUP_C_ENABLED:
+        detail = fib.reason or f"{signal.symbol}: aucun setup C"
+    else:
+        detail = f"{signal.symbol}: aucun setup A ou B"
     return AgentVerdict(AGENT_NAME, False, detail)
 
 

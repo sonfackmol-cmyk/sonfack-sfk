@@ -79,7 +79,7 @@ def test_tendance_requires_ema_stack():
     assert tendance("PEPEUSDT", falling5, rising15, last).yes is False
 
 
-def test_sniper_breakout_retest():
+def test_sniper_breakout_retest(monkeypatch):
     # 20 bougies sous 1.0, signal clôture au-dessus, retest, verte au-dessus
     base = [candle(i, 0.98, 1.0, 0.97, 0.99, 100) for i in range(20)]
     signal = candle(20, 0.99, 1.03, 0.99, 1.02, 400)
@@ -88,17 +88,48 @@ def test_sniper_breakout_retest():
     confirm = candle(22, 1.001, 1.04, 1.000, 1.025, 150)
     series = base + [signal, retest, confirm]
     sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.0)
+    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_A_ENABLED", True)
     v = sniper(sig, series)
     assert v.yes is True
     assert "cassure-retest" in v.reason
+    assert v.setup == "A"
 
 
-def test_sniper_window_expires():
+def test_sniper_default_is_setup_c_only():
+    from sonfack_sfk.config import (
+        SNIPER_SETUP_A_ENABLED,
+        SNIPER_SETUP_B_ENABLED,
+        SNIPER_SETUP_C_ENABLED,
+        sniper_active_setup_label,
+    )
+
+    assert SNIPER_SETUP_A_ENABLED is False
+    assert SNIPER_SETUP_B_ENABLED is False
+    assert SNIPER_SETUP_C_ENABLED is True
+    assert sniper_active_setup_label() == "Setup actif : C Fibonacci"
+
+    base = [candle(i, 0.98, 1.0, 0.97, 0.99, 100) for i in range(20)]
+    signal = candle(20, 0.99, 1.03, 0.99, 1.02, 400)
+    retest = candle(21, 1.02, 1.021, 0.999, 1.001, 120)
+    confirm = candle(22, 1.001, 1.04, 1.000, 1.025, 150)
+    series = base + [signal, retest, confirm]
+    sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.0)
+    verdict = sniper(sig, series)
+    assert verdict.yes is False
+    assert verdict.setup != "A"
+
+
+def test_sniper_window_expires(monkeypatch):
     base = [candle(i, 0.98, 1.0, 0.97, 0.99, 100) for i in range(20)]
     signal = candle(20, 0.99, 1.03, 0.99, 1.02, 400)
     after = [candle(21 + i, 1.02, 1.03, 1.01, 1.02, 100) for i in range(11)]
     sig = Signal(symbol="PEPEUSDT", candle=signal, volume_ratio=4.0, created_ms=0, breakout_level=1.0)
-    v = sniper(sig, base + [signal] + after)
+    series = base + [signal] + after
+    default = sniper(sig, series)
+    assert default.yes is False
+    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_A_ENABLED", True)
+    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_C_ENABLED", False)
+    v = sniper(sig, series)
     assert v.yes is False
     assert "10 bougies" in v.reason
 

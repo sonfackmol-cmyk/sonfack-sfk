@@ -30,6 +30,7 @@ from sonfack_sfk.config import (
     assert_demo_only,
     binance_credentials,
     execution_mode,
+    sniper_active_setup_label,
 )
 from sonfack_sfk.journal import Journal
 from sonfack_sfk.models import BookTop, Candle, MarketSnapshot, Position, Signal
@@ -152,6 +153,7 @@ class Engine:
             "mode": "DEMO",
             "execution_mode": self.execution_mode,
             "badge": "MODE DÉMO VIRTUEL – 100 USDT" if self.paper else "",
+            "setup_actif": sniper_active_setup_label(),
             "live_locked": True,
             "bot_cash": round(self.bot_cash, 4),
             "bot_equity": round(equity, 4),

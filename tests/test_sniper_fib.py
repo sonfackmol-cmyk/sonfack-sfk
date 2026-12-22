@@ -145,9 +145,11 @@ def test_fib_g_expires_10_candles_after_peak():
     assert tracking_done(_sig(series), series) is True
 
 
-def test_priority_c_over_a_and_b():
+def test_priority_c_over_a_and_b(monkeypatch):
     series = _series()
-    # La même série peut aussi satisfaire A si N est sous la clôture, mais C passe d'abord.
+    # Même si A et B sont réactivés, C passe d'abord.
+    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_A_ENABLED", True)
+    monkeypatch.setattr("sonfack_sfk.config.SNIPER_SETUP_B_ENABLED", True)
     verdict = sniper(_sig(series), series)
     assert verdict.yes is True
     assert verdict.setup == "C"

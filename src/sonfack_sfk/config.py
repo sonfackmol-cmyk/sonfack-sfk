@@ -76,6 +76,10 @@ TREND_EMA_SLOW = 21
 TREND_EMA_M15 = 50
 
 SNIPER_WINDOW_CANDLES = 10
+# Décision propriétaire : live = setup C uniquement. Le code A et B reste, désactivé.
+SNIPER_SETUP_A_ENABLED = False
+SNIPER_SETUP_B_ENABLED = False
+SNIPER_SETUP_C_ENABLED = True
 FIB_LOOKBACK = 20
 FIB_MIN_IMPULSE_PCT = 2.0
 FIB_LEVEL_382 = 0.382
@@ -199,6 +203,22 @@ def execution_mode() -> str:
 
 def database_url() -> str:
     return os.environ.get("DATABASE_URL", "").strip()
+
+
+def sniper_active_setup_label() -> str:
+    """Libellé dashboard. Le défaut propriétaire est le setup C seul."""
+    enabled = []
+    if SNIPER_SETUP_C_ENABLED:
+        enabled.append("C Fibonacci")
+    if SNIPER_SETUP_A_ENABLED:
+        enabled.append("A")
+    if SNIPER_SETUP_B_ENABLED:
+        enabled.append("B")
+    if enabled == ["C Fibonacci"]:
+        return "Setup actif : C Fibonacci"
+    if not enabled:
+        return "Setup actif : aucun"
+    return "Setup actif : " + ", ".join(enabled)
 
 
 def assert_public_market_url(url: str) -> None:

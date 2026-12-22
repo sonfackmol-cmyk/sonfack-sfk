@@ -52,8 +52,8 @@ class ResearchParams:
     exit_trail_trigger_pct: float = 1.5
     exit_trail_sl_pct: float = 0.3
     exit_max_hold_min: int = 15
-    allow_breakout: bool = True
-    allow_pullback: bool = True
+    allow_breakout: bool = False
+    allow_pullback: bool = False
     allowed_hours_kuwait: Optional[tuple[int, ...]] = None
     allowed_symbols: Optional[tuple[str, ...]] = None
     min_quote_volume_24h: float = 5_000_000.0

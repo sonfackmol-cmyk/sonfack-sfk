@@ -137,6 +137,10 @@ function renderTables(s) {
   if (modeLine && s.execution_mode === "PAPER") {
     modeLine.textContent = "MODE DÉMO VIRTUEL – 100 USDT · capital bot 100 USDT · données Binance réelles · achat seul";
   }
+  const setupLine = document.getElementById("setupLine");
+  if (setupLine) {
+    setupLine.textContent = s.setup_actif || "Setup actif : C Fibonacci";
+  }
   document.getElementById("resumeBtn").hidden = !s.buys_halted;
 
   const scanBody = document.querySelector("#scanTable tbody");
