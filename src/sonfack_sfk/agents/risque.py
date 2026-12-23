@@ -145,6 +145,52 @@ def evaluate(symbol: str, state: RiskState) -> AgentVerdict:
     )
 
 
+def evaluate_grok(symbol: str, state: RiskState, stake_usdt: float) -> AgentVerdict:
+    """Mêmes pauses et plafonds que V3, avec une mise GROK jusqu'à 20 USDT."""
+    if stake_usdt <= 0 or stake_usdt > POSITION_SIZE_USDT + 1e-12:
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            "mise GROK refusée : 20 USDT maximum par position",
+            rule="20 USDT max",
+            value=f"{stake_usdt:.4f}",
+            threshold="20",
+        )
+    grok_state = RiskState(
+        open_symbols=state.open_symbols,
+        bot_cash_usdt=state.bot_cash_usdt,
+        daily_pnl_net=state.daily_pnl_net,
+        consecutive_losses=state.consecutive_losses,
+        pause_until_ms=state.pause_until_ms,
+        stopped_until_next_day=state.stopped_until_next_day,
+        target_reached=state.target_reached,
+        now_ms=state.now_ms,
+        last_stake_usdt=POSITION_SIZE_USDT,
+        requested_stake_usdt=POSITION_SIZE_USDT,
+        averaging_down=False,
+    )
+    verdict = evaluate(symbol, grok_state)
+    if not verdict.yes:
+        return verdict
+    if state.bot_cash_usdt + 1e-12 < stake_usdt:
+        return AgentVerdict(
+            AGENT_NAME,
+            False,
+            f"capital bot insuffisant ({state.bot_cash_usdt:.2f} USDT < {stake_usdt:.2f})",
+            rule="capital bot",
+            value=f"{state.bot_cash_usdt:.2f}",
+            threshold=f"{stake_usdt:.2f}",
+        )
+    return AgentVerdict(
+        AGENT_NAME,
+        True,
+        f"risque OK : {stake_usdt:.2f} USDT, {len(state.open_symbols)}/{MAX_POSITIONS} positions",
+        rule="risque",
+        value=str(len(state.open_symbols)),
+        threshold="2",
+    )
+
+
 def pause_after_close(
     *,
     pnl_net: float,

@@ -1,6 +1,6 @@
 # SONFACK SFK
 
-Bot de scalping meme coins, stratégie unique Fibonacci V3. Défaut : **MODE DÉMO VIRTUEL – 100 USDT**, fills papier sur le carnet réel Binance. Le compte Spot DEMO n'envoie des ordres que si `EXECUTION_MODE=DEMO_ACCOUNT` et si les clés démo sont présentes. Les données de marché restent publiques et réelles. Le réel est verrouillé.
+Bot de scalping meme coins. Défaut : `STRATEGY_MODE=GROK` et **MODE DÉMO VIRTUEL – 100 USDT**, fills papier sur le carnet réel Binance. En GROK, l'achat papier par défaut vise TP +3 % et SL −1,5 %. BTCUSDT sert seulement de contexte. `STRATEGY_MODE=V3` réactive les entrées automatiques Fibonacci V3. Le compte Spot DEMO n'envoie des ordres que si `EXECUTION_MODE=DEMO_ACCOUNT` et si les clés démo sont présentes. Les données de marché restent publiques et réelles. Le réel est verrouillé.
 
 Voir [GUIDE.md](GUIDE.md) pour le guide simple en français, l'iPhone, Windows et le déploiement Render Francfort.
 
@@ -11,6 +11,7 @@ python3 -m pip install -r requirements.txt
 export PYTHONPATH=src
 export DASHBOARD_PASSWORD='change-me'
 export EXECUTION_MODE=PAPER
+export STRATEGY_MODE=GROK
 python3 -m sonfack_sfk.main
 ```
 

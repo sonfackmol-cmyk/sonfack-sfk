@@ -100,6 +100,9 @@ class Position:
     proof: bool = False
     status: str = "OPEN"
     setup: str = ""
+    tp_pct: float = 2.7
+    sl_pct: float = 1.5
+    max_hold_seconds: int = 15 * 60
 
     def __post_init__(self) -> None:
         if self.remaining_qty <= 0:
@@ -132,6 +135,7 @@ class MarketSnapshot:
     candles_m1: list[Candle] = field(default_factory=list)
     candles_m5: list[Candle] = field(default_factory=list)
     candles_m15: list[Candle] = field(default_factory=list)
+    candles_h1: list[Candle] = field(default_factory=list)
     book: Optional[BookTop] = None
     asks: list[tuple[float, float]] = field(default_factory=list)
     quote_volume_24h: float = 0.0

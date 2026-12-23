@@ -34,12 +34,12 @@ class ExitPlan:
     qty: Optional[float] = None
 
 
-def tp_price(entry: float) -> float:
-    return entry * (1.0 + EXIT_TP_PCT / 100.0)
+def tp_price(entry: float, pct: float = EXIT_TP_PCT) -> float:
+    return entry * (1.0 + pct / 100.0)
 
 
-def sl_price(entry: float) -> float:
-    return entry * (1.0 - EXIT_SL_PCT / 100.0)
+def sl_price(entry: float, pct: float = EXIT_SL_PCT) -> float:
+    return entry * (1.0 - pct / 100.0)
 
 
 def trailed_sl_price(entry: float) -> float:
@@ -65,10 +65,15 @@ def plan_exit(position: Position, last_price: float, now_ms: int, sl_ok: bool = 
         )
 
     held_s = (now_ms - position.opened_ms) / 1000.0
-    if held_s >= EXIT_MAX_HOLD_SECONDS:
+    max_hold = int(getattr(position, "max_hold_seconds", EXIT_MAX_HOLD_SECONDS) or EXIT_MAX_HOLD_SECONDS)
+    if held_s >= max_hold:
+        if max_hold >= 24 * 60 * 60:
+            hold_reason = f"{position.symbol}: 24 h écoulées, vente au marché"
+        else:
+            hold_reason = f"{position.symbol}: 15 min écoulées, vente au marché"
         return ExitPlan(
             "MARKET_SELL",
-            f"{position.symbol}: 15 min écoulées, vente au marché",
+            hold_reason,
             qty=qty,
         )
 
@@ -81,17 +86,19 @@ def plan_exit(position: Position, last_price: float, now_ms: int, sl_ok: bool = 
         return ExitPlan(
             "MOVE_SL",
             f"{position.symbol}: +{gain_pct:.2f} % >= +1,5 %, SL remonté à +0,3 %",
-            tp_price=tp_price(position.entry_price),
+            tp_price=tp_price(position.entry_price, float(getattr(position, "tp_pct", EXIT_TP_PCT) or EXIT_TP_PCT)),
             sl_price=trailed_sl_price(position.entry_price),
             qty=qty,
         )
 
     if position.oco_list_id is None:
+        tp_pct = float(getattr(position, "tp_pct", EXIT_TP_PCT) or EXIT_TP_PCT)
+        sl_pct = float(getattr(position, "sl_pct", EXIT_SL_PCT) or EXIT_SL_PCT)
         return ExitPlan(
             "PLACE_OCO",
-            f"{position.symbol}: pose OCO TP +2,7 % / SL -1,5 %",
-            tp_price=tp_price(position.entry_price),
-            sl_price=sl_price(position.entry_price),
+            f"{position.symbol}: pose OCO TP +{tp_pct:g} % / SL -{sl_pct:g} %",
+            tp_price=tp_price(position.entry_price, tp_pct),
+            sl_price=sl_price(position.entry_price, sl_pct),
             qty=qty,
         )
 

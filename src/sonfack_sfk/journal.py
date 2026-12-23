@@ -116,6 +116,19 @@ class Journal:
                     )
                     """
                 )
+                cur.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS grok_decisions (
+                        id BIGSERIAL PRIMARY KEY,
+                        ts_ms BIGINT NOT NULL,
+                        action TEXT NOT NULL,
+                        symbol TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        ok INTEGER NOT NULL,
+                        detail TEXT NOT NULL
+                    )
+                    """
+                )
             else:
                 cur.executescript(
                     """
@@ -157,6 +170,15 @@ class Journal:
                     CREATE TABLE IF NOT EXISTS kv (
                         key TEXT PRIMARY KEY,
                         value TEXT NOT NULL
+                    );
+                    CREATE TABLE IF NOT EXISTS grok_decisions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        ts_ms INTEGER NOT NULL,
+                        action TEXT NOT NULL,
+                        symbol TEXT NOT NULL,
+                        reason TEXT NOT NULL,
+                        ok INTEGER NOT NULL,
+                        detail TEXT NOT NULL
                     );
                     """
                 )
@@ -366,6 +388,52 @@ class Journal:
         for r in rows:
             item = dict(r)
             item["payload"] = json.loads(item["payload"])
+            out.append(item)
+        return out
+
+    def log_grok_decision(
+        self,
+        action: str,
+        symbol: str,
+        reason: str,
+        ok: bool,
+        detail: dict[str, Any] | None = None,
+    ) -> None:
+        with self._lock:
+            self._reconnect_if_needed()
+            self._conn.execute(
+                self._sql(
+                    """
+                    INSERT INTO grok_decisions (ts_ms, action, symbol, reason, ok, detail)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """
+                ),
+                (
+                    int(time.time() * 1000),
+                    action,
+                    symbol or "",
+                    reason or "",
+                    1 if ok else 0,
+                    json.dumps(detail or {}, ensure_ascii=False),
+                ),
+            )
+            self._conn.commit()
+
+    def recent_grok_decisions(self, limit: int = 20) -> list[dict[str, Any]]:
+        with self._lock:
+            self._reconnect_if_needed()
+            rows = self._conn.execute(
+                self._sql("SELECT * FROM grok_decisions ORDER BY id DESC LIMIT ?"),
+                (limit,),
+            ).fetchall()
+        out = []
+        for row in rows:
+            item = dict(row)
+            try:
+                item["detail"] = json.loads(item.get("detail") or "{}")
+            except json.JSONDecodeError:
+                item["detail"] = {}
+            item["ok"] = bool(item.get("ok"))
             out.append(item)
         return out
 

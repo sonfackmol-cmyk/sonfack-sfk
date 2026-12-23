@@ -1,11 +1,11 @@
 # Guide simple — SONFACK SFK
 
-Bot de scalping meme coins, **100 % automatique**. Stratégie unique : **repli Fibonacci V3**. Le déploiement par défaut est `EXECUTION_MODE=PAPER` : solde virtuel de **100 USDT**, fills papier sur le **carnet réel** Binance, données de marché publiques mainnet. Aucun argent réel. Le chemin compte démo reste disponible seulement si `EXECUTION_MODE=DEMO_ACCOUNT` et si les deux clés démo sont présentes. Même dans ce cas, les prix, bougies et carnets viennent du marché réel public, jamais du marché démo. Le trading réel reste verrouillé.
+Bot de scalping meme coins. Le mode par défaut est **GROK** (`STRATEGY_MODE=GROK`) : un agent externe décide, le bot exécute en papier. `STRATEGY_MODE=V3` remet les entrées automatiques Fibonacci V3. Le déploiement par défaut est `EXECUTION_MODE=PAPER` : solde virtuel de **100 USDT**, fills papier sur le **carnet réel** Binance, données de marché publiques mainnet. Aucun argent réel. Le chemin compte démo reste disponible seulement si `EXECUTION_MODE=DEMO_ACCOUNT` et si les deux clés démo sont présentes. Même dans ce cas, les prix, bougies et carnets viennent du marché réel public, jamais du marché démo. Le trading réel reste verrouillé.
 
 ## Ce que fait le bot
 
-- Il surveille les meme coins USDT de la liste `data/meme_coins.json`. Aucun BTC.
-- Au démarrage, il charge **200 bougies M1, M5 et M15** par coin.
+- Il surveille les meme coins USDT de la liste `data/meme_coins.json`. BTCUSDT est lu seulement comme contexte, jamais tradé.
+- Au démarrage, il charge **200 bougies M1, M5, M15 et H1** par coin.
 - Une bougie compte seulement quand elle est clôturée (`k.x = true`). Les indicateurs utilisent uniquement les bougies clôturées.
 - Une donnée de plus de 3 secondes : pas d'achat.
 - Dès qu'une bougie M1 se clôture, les 8 agents décident tout seuls.
@@ -27,6 +27,17 @@ Bot de scalping meme coins, **100 % automatique**. Stratégie unique : **repli F
 Chaque coin a un seul état : SIGNAL, ATTENTE H, ATTENTE REPLI, ENTRÉE, EN POSITION, TERMINÉ ou ANNULÉ. Après une annulation ou la fin d'un trade, le coin redevient tout de suite disponible. Le dashboard affiche cet état.
 
 Chaque refus est journalisé avec l'heure, le coin, l'agent, la règle, la valeur et le seuil. Le dashboard montre aussi les compteurs par raison et le journal des trades avec les frais.
+
+## Mode GROK
+
+`STRATEGY_MODE=GROK` est le défaut. Le Maître n'achète plus tout seul. Les données de marché, le dashboard, STOP et l'agent Sortie continuent. L'agent externe appelle l'API avec l'en-tête `X-SFK-Key` égal à `DASHBOARD_PASSWORD`, ou avec le cookie de session.
+
+- `GET /api/grok/market` : pour chaque meme suivi, prix, âge, volume 24 h, spread, asks dans 0,5 %, variations 15 min / 1 h / 4 h, EMA9 et EMA21 en M5, EMA20 et EMA50 en M15, RSI14 en M5 et en M15, les 20 dernières bougies M15 clôturées et les 24 dernières bougies H1 clôturées, plus EMA20 et EMA50 en H1. Le bloc `context` donne le dernier prix BTCUSDT et ses variations 15 min / 1 h / 4 h, en lecture seule, et la part des memes en baisse de plus de 2 % sur 15 min et sur 1 h. Le compte indique le cash, les positions, le PnL du jour et les pauses.
+- `POST /api/grok/buy` `{symbol, usdt, tp_pct, sl_pct, reason}` : achat papier au ask réel, frais 0,1 %, glissement 0,05 %. Défaut TP **+3 %**, SL **−1,5 %**. À +1,5 %, le SL remonte à +0,3 %. Pas de sortie à 15 min : tenue max 24 h. Refus si donnée de plus de 3 s, STOP, usdt > 20, 2 positions déjà ouvertes, position déjà ouverte sur ce coin, ou stops du jour.
+- `POST /api/grok/sell` `{symbol, reason}` : demande à l'agent 7 de vendre au marché.
+- `POST /api/grok/note` `{text}` : enregistre une raison de ne pas trader.
+
+Seul l'agent 8 achète. Seul l'agent 7 vend. Chaque décision est dans le journal et dans le panneau GROK du dashboard.
 
 ## Hébergement gratuit — Render Francfort
 

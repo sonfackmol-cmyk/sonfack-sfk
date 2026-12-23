@@ -17,7 +17,7 @@ sortie = importlib.import_module("sonfack_sfk.agents.sortie")
 from sonfack_sfk.agents.risque import RiskState, pause_after_close
 from sonfack_sfk.agents.scout import rank_signals, volume_ratio
 from sonfack_sfk.agents.fibonacci import compute_fib, tracking_done
-from sonfack_sfk.candles import closed_only, merge_series, upsert_candle
+from sonfack_sfk.candles import merge_series, upsert_candle
 from sonfack_sfk.coin_state import (
     ACTIVE,
     ANNULE,
@@ -42,6 +42,11 @@ from sonfack_sfk.config import (
     DEMO_PROOF_TRADE_QUOTE_USDT,
     EXIT_MAX_HOLD_SECONDS,
     FEE_RATE,
+    BTC_CONTEXT_SYMBOL,
+    GROK_MAX_HOLD_SECONDS,
+    GROK_MAX_USDT,
+    GROK_SL_PCT,
+    GROK_TP_PCT,
     KLINE_BOOTSTRAP,
     POSITION_SIZE_USDT,
     PROOF_TRADE_QUOTE_USDT,
@@ -49,12 +54,23 @@ from sonfack_sfk.config import (
     binance_credentials,
     execution_mode,
     strategy_label,
+    strategy_mode,
     zone_label,
 )
+from sonfack_sfk.agents.filtre import ask_liquidity_usdt
+from sonfack_sfk.agents.risque import evaluate_grok as risque_grok
+from sonfack_sfk.candles import closed_only
+from sonfack_sfk.indicators import ema, pct_change, rsi
 from sonfack_sfk.journal import Journal
 from sonfack_sfk.models import BookTop, Candle, MarketSnapshot, Position, Signal
 from sonfack_sfk.pairs import load_meme_list, needs_daily_check, verify_against_exchange
-from sonfack_sfk.paper import PaperFillError, simulate_market_buy, simulate_market_sell
+from sonfack_sfk.paper import (
+    PaperFillError,
+    simulate_grok_buy,
+    simulate_grok_sell,
+    simulate_market_buy,
+    simulate_market_sell,
+)
 from sonfack_sfk.push import broadcast
 from sonfack_sfk.telegram import TelegramAlerter
 
@@ -80,6 +96,7 @@ class Engine:
     def __init__(self) -> None:
         assert_demo_only()
         self.execution_mode = execution_mode()
+        self.strategy_mode = strategy_mode()
         self.paper = self.execution_mode == "PAPER"
         # Données de marché : toujours le marché réel public, jamais le carnet démo.
         self.market = PublicRest()
@@ -173,9 +190,11 @@ class Engine:
             "name": "SONFACK SFK",
             "mode": "DEMO",
             "execution_mode": self.execution_mode,
+            "strategy_mode": self.strategy_mode,
             "badge": "MODE DÉMO VIRTUEL – 100 USDT" if self.paper else "",
             "market_data": "binance-public",
             "setup_actif": strategy_label(),
+            "grok_decisions": self.journal.recent_grok_decisions(20),
             "zone": zone_label(),
             "coins": self._coin_rows(),
             "live_locked": True,
@@ -228,6 +247,7 @@ class Engine:
             "ok": ok,
             "mode": "DEMO",
             "execution_mode": self.execution_mode,
+            "strategy_mode": self.strategy_mode,
             "badge": "MODE DÉMO VIRTUEL – 100 USDT" if self.paper else "",
             "name": "SONFACK SFK",
             "started": self.started,
@@ -264,19 +284,7 @@ class Engine:
         await self._bootstrap_history()
         await self._recover_positions()
         if self.demo_ok:
-            streams = []
-            for symbol in self.symbols:
-                low = symbol.lower()
-                streams.extend(
-                    [
-                        f"{low}@kline_1m",
-                        f"{low}@kline_5m",
-                        f"{low}@kline_15m",
-                        f"{low}@bookTicker",
-                    ]
-                )
-                streams.append(f"{low}@aggTrade")
-            self.streams.set_streams(streams)
+            self.streams.set_streams(self._market_streams())
             await self.streams.start()
         else:
             self._bg.append(asyncio.create_task(self._retry_public_market()))
@@ -307,6 +315,31 @@ class Engine:
         if self.rest is not self.market:
             await self.rest.close()
 
+    def _market_streams(self) -> list[str]:
+        streams: list[str] = []
+        for symbol in self.symbols:
+            low = symbol.lower()
+            streams.extend(
+                [
+                    f"{low}@kline_1m",
+                    f"{low}@kline_5m",
+                    f"{low}@kline_15m",
+                    f"{low}@kline_1h",
+                    f"{low}@bookTicker",
+                    f"{low}@aggTrade",
+                ]
+            )
+        streams.extend(
+            [
+                "btcusdt@kline_1m",
+                "btcusdt@kline_15m",
+                "btcusdt@kline_1h",
+                "btcusdt@bookTicker",
+                "btcusdt@aggTrade",
+            ]
+        )
+        return streams
+
     async def _retry_public_market(self) -> None:
         while not self.market_ok:
             await asyncio.sleep(5)
@@ -317,19 +350,7 @@ class Engine:
                 self.last_error = ""
                 await self._refresh_universe()
                 await self._bootstrap_history()
-                streams = []
-                for symbol in self.symbols:
-                    low = symbol.lower()
-                    streams.extend(
-                        [
-                            f"{low}@kline_1m",
-                            f"{low}@kline_5m",
-                            f"{low}@kline_15m",
-                            f"{low}@bookTicker",
-                            f"{low}@aggTrade",
-                        ]
-                    )
-                self.streams.set_streams(streams)
+                self.streams.set_streams(self._market_streams())
                 await self.streams.start()
             except Exception as exc:  # noqa: BLE001
                 self.last_error = f"Données publiques Binance injoignables: {exc}"
@@ -394,6 +415,287 @@ class Engine:
         self.journal.log_event("preuve", proof)
         return proof
 
+    def _grok_refuse(self, action: str, symbol: str, reason: str, rule: str = "") -> dict[str, Any]:
+        payload = {"ok": False, "error": reason, "rule": rule, "symbol": symbol, "action": action}
+        self.journal.log_grok_decision(action, symbol, reason, False, payload)
+        return payload
+
+    def _meme_share_down(self, horizon: str) -> Optional[float]:
+        down = 0
+        known = 0
+        for symbol in self.symbols:
+            snap = self.markets.get(symbol)
+            if snap is None or snap.last_price <= 0:
+                continue
+            closed_m1 = closed_only(snap.candles_m1)
+            if horizon == "15m":
+                base = closed_m1[-16].close if len(closed_m1) >= 16 else None
+            else:
+                base = closed_m1[-61].close if len(closed_m1) >= 61 else None
+            change = pct_change(snap.last_price, base) if base else None
+            if change is None:
+                continue
+            known += 1
+            if change < -2.0:
+                down += 1
+        if known == 0:
+            return None
+        return round(down / known, 4)
+
+    def _grok_context(self) -> dict[str, Any]:
+        snap = self.markets.get(BTC_CONTEXT_SYMBOL)
+        last = snap.last_price if snap else None
+        closed_m1 = closed_only(snap.candles_m1) if snap else []
+        change_15 = pct_change(last, closed_m1[-16].close) if last and len(closed_m1) >= 16 else None
+        change_1h = pct_change(last, closed_m1[-61].close) if last and len(closed_m1) >= 61 else None
+        change_4h = pct_change(last, closed_m1[-241].close) if last and len(closed_m1) >= 241 else None
+        if change_4h is None and last and snap is not None:
+            closed_m15 = closed_only(snap.candles_m15)
+            if len(closed_m15) >= 17:
+                change_4h = pct_change(last, closed_m15[-17].close)
+        return {
+            "btc": {
+                "symbol": BTC_CONTEXT_SYMBOL,
+                "last_price": last,
+                "change_15m_pct": None if change_15 is None else round(change_15, 4),
+                "change_1h_pct": None if change_1h is None else round(change_1h, 4),
+                "change_4h_pct": None if change_4h is None else round(change_4h, 4),
+                "tradable": False,
+            },
+            "meme_share_down_2pct_15m": self._meme_share_down("15m"),
+            "meme_share_down_2pct_1h": self._meme_share_down("1h"),
+        }
+
+    def grok_market(self) -> dict[str, Any]:
+        now = _now_ms()
+        symbols = []
+        for symbol in self.symbols:
+            snap = self.markets.get(symbol)
+            if snap is None:
+                continue
+            closed_m1 = closed_only(snap.candles_m1)
+            closed_m5 = closed_only(snap.candles_m5)
+            closed_m15 = closed_only(snap.candles_m15)
+            closes_m5 = [c.close for c in closed_m5]
+            closes_m15 = [c.close for c in closed_m15]
+            closed_h1 = closed_only(snap.candles_h1)
+            closes_h1 = [c.close for c in closed_h1]
+            last = snap.last_price
+            age = (now - snap.last_event_ms) / 1000.0 if snap.last_event_ms else None
+            spread = snap.book.spread_pct if snap.book else None
+            price_ref = snap.book.ask if snap.book and snap.book.ask else last
+            change_15 = pct_change(last, closed_m1[-16].close) if last > 0 and len(closed_m1) >= 16 else None
+            change_1h = pct_change(last, closed_m1[-61].close) if last > 0 and len(closed_m1) >= 61 else None
+            change_4h = pct_change(last, closed_m1[-241].close) if last > 0 and len(closed_m1) >= 241 else None
+            if change_4h is None and last > 0 and len(closed_m15) >= 17:
+                change_4h = pct_change(last, closed_m15[-17].close)
+            symbols.append(
+                {
+                    "symbol": symbol,
+                    "last_price": last,
+                    "data_age_s": None if age is None else round(age, 3),
+                    "quote_volume_24h": snap.quote_volume_24h,
+                    "spread_pct": None if spread is None else round(spread, 6),
+                    "asks_within_0_5_pct_usdt": round(ask_liquidity_usdt(snap.asks, price_ref), 4),
+                    "change_15m_pct": None if change_15 is None else round(change_15, 4),
+                    "change_1h_pct": None if change_1h is None else round(change_1h, 4),
+                    "change_4h_pct": None if change_4h is None else round(change_4h, 4),
+                    "ema9_m5": ema(closes_m5, 9),
+                    "ema21_m5": ema(closes_m5, 21),
+                    "ema50_m15": ema(closes_m15, 50),
+                    "ema20_m15": ema(closes_m15, 20),
+                    "rsi14_m5": rsi(closes_m5, 14),
+                    "rsi14_m15": rsi(closes_m15, 14),
+                    "ema20_h1": ema(closes_h1, 20),
+                    "ema50_h1": ema(closes_h1, 50),
+                    "m15": [[c.open, c.high, c.low, c.close, c.volume] for c in closed_m15[-20:]],
+                    "h1": [[c.open, c.high, c.low, c.close, c.volume] for c in closed_h1[-24:]],
+                }
+            )
+        positions = []
+        for pos in self.positions.values():
+            snap = self.markets.get(pos.symbol)
+            current = snap.last_price if snap and snap.last_price else pos.entry_price
+            unrealized = pos.remaining_qty * current - pos.entry_quote - pos.entry_fee
+            positions.append(
+                {
+                    "symbol": pos.symbol,
+                    "qty": pos.remaining_qty,
+                    "entry": pos.entry_price,
+                    "current_price": current,
+                    "unrealized_pnl": round(unrealized, 6),
+                    "tp": pos.tp_price,
+                    "sl": pos.sl_price,
+                    "age_s": round((now - pos.opened_ms) / 1000.0, 3),
+                }
+            )
+        return {
+            "ok": True,
+            "strategy_mode": self.strategy_mode,
+            "execution_mode": self.execution_mode,
+            "market_data": "binance-public",
+            "symbols": symbols,
+            "context": self._grok_context(),
+            "account": {
+                "cash": round(self.bot_cash, 6),
+                "positions": positions,
+                "daily_pnl": round(self.daily_pnl, 6),
+                "buys_halted": self.buys_halted,
+                "pause_until_ms": self.pause_until_ms,
+                "stopped_until_next_day": self.stopped_until_next_day,
+                "target_reached": self.target_reached,
+                "consecutive_losses": self.consecutive_losses,
+            },
+        }
+
+    async def grok_buy(
+        self,
+        symbol: str,
+        usdt: float,
+        tp_pct: Optional[float] = None,
+        sl_pct: Optional[float] = None,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        symbol = (symbol or "").upper().strip()
+        reason = (reason or "").strip() or "achat GROK"
+        if self.strategy_mode != "GROK":
+            return self._grok_refuse("buy", symbol, "STRATEGY_MODE n'est pas GROK", "mode")
+        if not self.paper:
+            return self._grok_refuse("buy", symbol, "GROK exécute seulement en PAPER", "paper")
+        if symbol == BTC_CONTEXT_SYMBOL or symbol not in self.symbols:
+            return self._grok_refuse("buy", symbol, f"{symbol}: paire absente des meme coins suivis", "symbole")
+        try:
+            stake = float(usdt)
+        except (TypeError, ValueError):
+            return self._grok_refuse("buy", symbol, "usdt invalide", "usdt")
+        if stake > GROK_MAX_USDT + 1e-12:
+            return self._grok_refuse("buy", symbol, "usdt > 20", "20 USDT max")
+        if stake <= 0:
+            return self._grok_refuse("buy", symbol, "usdt doit être positif", "usdt")
+        tp = GROK_TP_PCT if tp_pct is None else float(tp_pct)
+        sl = GROK_SL_PCT if sl_pct is None else float(sl_pct)
+        if tp <= 0 or sl <= 0:
+            return self._grok_refuse("buy", symbol, "tp_pct et sl_pct doivent être positifs", "tp/sl")
+        # Rafraîchir le carnet public avant de mesurer l'âge.
+        try:
+            book = await self.market.book_ticker(symbol)
+            snap = self.markets.setdefault(symbol, MarketSnapshot(symbol=symbol, last_price=0.0, last_event_ms=0))
+            snap.book = BookTop(
+                bid=float(book.get("bidPrice") or 0),
+                ask=float(book.get("askPrice") or 0),
+                bid_qty=float(book.get("bidQty") or 0),
+                ask_qty=float(book.get("askQty") or 0),
+                ts_ms=_now_ms(),
+            )
+            if snap.book.ask > 0:
+                snap.last_price = snap.book.ask
+            snap.last_event_ms = _now_ms()
+        except Exception as exc:  # noqa: BLE001
+            snap = self.markets.get(symbol)
+            age = 999.0 if snap is None or not snap.last_event_ms else (_now_ms() - snap.last_event_ms) / 1000.0
+            if age > DATA_MAX_AGE_SECONDS:
+                return self._grok_refuse("buy", symbol, f"donnée de plus de 3 s ({age:.2f})", "donnée de plus de 3 s")
+            return self._grok_refuse("buy", symbol, f"carnet public indisponible: {exc}", "carnet")
+        age = (_now_ms() - snap.last_event_ms) / 1000.0 if snap.last_event_ms else 999.0
+        risk_state = RiskState(
+            open_symbols=list(self.positions),
+            bot_cash_usdt=self.bot_cash,
+            daily_pnl_net=self.daily_pnl,
+            consecutive_losses=self.consecutive_losses,
+            pause_until_ms=self.pause_until_ms,
+            stopped_until_next_day=self.stopped_until_next_day,
+            target_reached=self.target_reached,
+            now_ms=_now_ms(),
+        )
+        v_risque = risque_grok(symbol, risk_state, stake)
+        maitre_agent = importlib.import_module("sonfack_sfk.agents.maitre")
+        v_maitre = maitre_agent.evaluate_grok(
+            symbol,
+            risque=v_risque,
+            bot_cash_usdt=self.bot_cash,
+            stake_usdt=stake,
+            already_in_position=symbol in self.positions,
+            pending_buy=symbol in self.pending_buys,
+            data_age_seconds=age,
+            buys_halted=self.buys_halted,
+        )
+        self._pulse("maitre", "oui" if v_maitre.yes else "refus", v_maitre.reason)
+        if not v_maitre.yes:
+            return self._grok_refuse("buy", symbol, v_maitre.reason, v_maitre.rule)
+        try:
+            bought = await self._buy(
+                symbol,
+                quote=stake,
+                proof=False,
+                setup="GROK",
+                tp_pct=tp,
+                sl_pct=sl,
+                max_hold_seconds=GROK_MAX_HOLD_SECONDS,
+            )
+        except Exception as exc:  # noqa: BLE001
+            return self._grok_refuse("buy", symbol, f"achat non exécuté: {exc}", "achat marché")
+        pos = self.positions.get(symbol)
+        if self.coins.get(symbol) != EN_POSITION:
+            self.coins.restore(symbol, EN_POSITION)
+        result = {
+            "ok": True,
+            "action": "buy",
+            "symbol": symbol,
+            "usdt": stake,
+            "qty": None if pos is None else pos.qty,
+            "entry_price": None if pos is None else pos.entry_price,
+            "entry_quote": None if pos is None else pos.entry_quote,
+            "fee": None if pos is None else pos.entry_fee,
+            "tp_pct": tp,
+            "sl_pct": sl,
+            "tp_price": None if pos is None else pos.tp_price,
+            "sl_price": None if pos is None else pos.sl_price,
+            "reason": reason,
+            "buy": bought.get("buy") if isinstance(bought, dict) else bought,
+        }
+        self.journal.log_grok_decision("buy", symbol, reason, True, result)
+        self.journal.log_event("grok", {"action": "buy", "symbol": symbol, "reason": reason})
+        return result
+
+    async def grok_sell(self, symbol: str, reason: str = "") -> dict[str, Any]:
+        symbol = (symbol or "").upper().strip()
+        reason = (reason or "").strip() or "vente GROK"
+        if self.strategy_mode != "GROK":
+            return self._grok_refuse("sell", symbol, "STRATEGY_MODE n'est pas GROK", "mode")
+        if not self.paper:
+            return self._grok_refuse("sell", symbol, "GROK exécute seulement en PAPER", "paper")
+        if symbol not in self.positions:
+            return self._grok_refuse("sell", symbol, f"{symbol}: aucune position ouverte", "position")
+        # Seul l'agent 7 vend. L'API demande la vente au marché, la sortie l'exécute.
+        self._pulse("sortie", "market_sell", f"{symbol}: vente GROK demandée")
+        await self._market_sell(symbol, f"GROK: {reason}")
+        closed = None
+        for row in self.journal.recent_trades(8):
+            if row.get("symbol") == symbol and row.get("status") == "CLOSED":
+                closed = row
+                break
+        ok = symbol not in self.positions and closed is not None
+        result = {
+            "ok": ok,
+            "action": "sell",
+            "symbol": symbol,
+            "reason": reason,
+            "trade": closed,
+            "error": None if ok else (self.last_error or "vente non terminée"),
+        }
+        self.journal.log_grok_decision("sell", symbol, reason, ok, result)
+        self.journal.log_event("grok", {"action": "sell", "symbol": symbol, "reason": reason})
+        return result
+
+    def grok_note(self, text: str) -> dict[str, Any]:
+        text = (text or "").strip()
+        if not text:
+            return self._grok_refuse("note", "", "texte vide", "note")
+        result = {"ok": True, "action": "note", "symbol": "", "reason": text}
+        self.journal.log_grok_decision("note", "", text, True, result)
+        self.journal.log_event("grok", {"action": "note", "reason": text})
+        return result
+
     async def _public_get(self, path: str, params: dict | None = None):
         """Données publiques Binance pour l'affichage si la démo est géo-bloquée."""
         import aiohttp
@@ -443,6 +745,7 @@ class Engine:
                     m1 = await self.market.klines(symbol, "1m", KLINE_BOOTSTRAP)
                     m5 = await self.market.klines(symbol, "5m", KLINE_BOOTSTRAP)
                     m15 = await self.market.klines(symbol, "15m", KLINE_BOOTSTRAP)
+                    h1 = await self.market.klines(symbol, "1h", KLINE_BOOTSTRAP)
                     t24 = await self.market.ticker_24h(symbol)
                     depth = await self.market.depth(symbol, 50)
                     book = await self.market.book_ticker(symbol)
@@ -455,6 +758,7 @@ class Engine:
                 snap.candles_m1 = merge_series(snap.candles_m1, m1)
                 snap.candles_m5 = merge_series(snap.candles_m5, m5)
                 snap.candles_m15 = merge_series(snap.candles_m15, m15)
+                snap.candles_h1 = merge_series(snap.candles_h1, h1)
                 closed_m1 = closed_only(snap.candles_m1)
                 seen = self._closed_m1.setdefault(symbol, set())
                 for candle in closed_m1:
@@ -473,6 +777,32 @@ class Engine:
                 )
 
         await asyncio.gather(*(load(s) for s in symbols))
+        await self._bootstrap_btc_context()
+
+    async def _bootstrap_btc_context(self) -> None:
+        """BTC sert seulement de contexte. Il n'entre jamais dans la liste tradable."""
+        symbol = BTC_CONTEXT_SYMBOL
+        try:
+            m1 = await self.market.klines(symbol, "1m", 300)
+            m15 = await self.market.klines(symbol, "15m", KLINE_BOOTSTRAP)
+            h1 = await self.market.klines(symbol, "1h", KLINE_BOOTSTRAP)
+            book = await self.market.book_ticker(symbol)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Contexte BTC: %s", exc)
+            return
+        snap = self.markets.setdefault(symbol, MarketSnapshot(symbol=symbol, last_price=0.0, last_event_ms=0))
+        snap.candles_m1 = merge_series(snap.candles_m1, m1)
+        snap.candles_m15 = merge_series(snap.candles_m15, m15)
+        snap.candles_h1 = merge_series(snap.candles_h1, h1)
+        snap.book = BookTop(
+            bid=float(book["bidPrice"]),
+            ask=float(book["askPrice"]),
+            bid_qty=float(book.get("bidQty", 0)),
+            ask_qty=float(book.get("askQty", 0)),
+            ts_ms=_now_ms(),
+        )
+        snap.last_price = snap.book.mid or (snap.candles_m1[-1].close if snap.candles_m1 else 0.0)
+        snap.last_event_ms = _now_ms()
 
     async def _recover_positions(self) -> None:
         if self.paper:
@@ -551,12 +881,15 @@ class Engine:
                 sl_moved=bool(raw.get("sl_moved")),
                 oco_list_id=raw.get("oco_list_id") or 1,
                 setup=str(raw.get("setup") or ""),
+                tp_pct=float(raw.get("tp_pct") or 2.7),
+                sl_pct=float(raw.get("sl_pct") or 1.5),
+                max_hold_seconds=int(raw.get("max_hold_seconds") or (GROK_MAX_HOLD_SECONDS if str(raw.get("setup") or "") == "GROK" else EXIT_MAX_HOLD_SECONDS)),
             )
             if pos.tp_price <= 0:
-                pos.tp_price = sortie.tp_price(pos.entry_price)
+                pos.tp_price = sortie.tp_price(pos.entry_price, pos.tp_pct)
             if pos.sl_price <= 0:
                 pos.sl_price = (
-                    sortie.trailed_sl_price(pos.entry_price) if pos.sl_moved else sortie.sl_price(pos.entry_price)
+                    sortie.trailed_sl_price(pos.entry_price) if pos.sl_moved else sortie.sl_price(pos.entry_price, pos.sl_pct)
                 )
             self.positions[symbol] = pos
             self.coins.restore(symbol, EN_POSITION)
@@ -592,10 +925,20 @@ class Engine:
             if snap is None:
                 return
             interval = k["i"]
-            series = {"1m": snap.candles_m1, "5m": snap.candles_m5, "15m": snap.candles_m15}[interval]
+            series_map = {
+                "1m": snap.candles_m1,
+                "5m": snap.candles_m5,
+                "15m": snap.candles_m15,
+                "1h": snap.candles_h1,
+            }
+            series = series_map.get(interval)
+            if series is None:
+                return
             upsert_candle(series, candle)
             snap.last_price = candle.close
             snap.last_event_ms = now
+            if symbol == BTC_CONTEXT_SYMBOL:
+                return
             if interval == "1m" and candle.closed:
                 seen = self._closed_m1.setdefault(symbol, set())
                 if candle.open_time in seen:
@@ -690,6 +1033,12 @@ class Engine:
         verdict = scout(symbol, snap.candles_m1)
         ratio = volume_ratio(snap.candles_m1) or 0.0
         self._update_scan(symbol, verdict.yes, ratio, verdict.reason, snap)
+        if self.strategy_mode == "GROK":
+            for pos_symbol in list(self.positions):
+                await self._manage_exit(pos_symbol)
+            self.last_latency_ms = (time.perf_counter() - t0) * 1000.0
+            self.last_decision_ms = _now_ms()
+            return
         if verdict.yes and self.coins.get(symbol) not in ACTIVE:
             self.coins.move(symbol, SIGNAL)
             self.pending_signals[symbol] = Signal(
@@ -721,6 +1070,8 @@ class Engine:
         record_rejection: bool = True,
         allow_entry: bool = True,
     ) -> None:
+        if self.strategy_mode == "GROK":
+            return
         symbol = signal.symbol
         snap = self.markets[symbol]
         closed = closed_only(snap.candles_m1)
@@ -890,14 +1241,31 @@ class Engine:
         finally:
             self._track_busy.discard(symbol)
 
-    async def _buy(self, symbol: str, quote: float, proof: bool, setup: str = "") -> dict[str, Any]:
+    async def _buy(
+        self,
+        symbol: str,
+        quote: float,
+        proof: bool,
+        setup: str = "",
+        tp_pct: float = 2.7,
+        sl_pct: float = 1.5,
+        max_hold_seconds: int = EXIT_MAX_HOLD_SECONDS,
+    ) -> dict[str, Any]:
         async with self._lock:
             if symbol in self.positions or symbol in self.pending_buys:
                 raise RuntimeError("doublon")
             self.pending_buys.add(symbol)
         try:
             if self.paper:
-                return await self._paper_buy(symbol, quote, proof, setup=setup)
+                return await self._paper_buy(
+                    symbol,
+                    quote,
+                    proof,
+                    setup=setup,
+                    tp_pct=tp_pct,
+                    sl_pct=sl_pct,
+                    max_hold_seconds=max_hold_seconds,
+                )
             client_id = f"sfk{uuid.uuid4().hex[:16]}"
             result = await self.ws_api.market_buy_quote(symbol, quote, client_id)
             fills = result.get("fills") or []
@@ -974,19 +1342,50 @@ class Engine:
         finally:
             self.pending_buys.discard(symbol)
 
-    async def _paper_buy(self, symbol: str, quote: float, proof: bool, setup: str = "") -> dict[str, Any]:
-        depth = await self.market.depth(symbol, 100)
-        asks = depth.get("asks") or []
-        if not asks:
-            raise PaperFillError("carnet asks vide, aucun prix inventé")
+    async def _paper_buy(
+        self,
+        symbol: str,
+        quote: float,
+        proof: bool,
+        setup: str = "",
+        tp_pct: float = 2.7,
+        sl_pct: float = 1.5,
+        max_hold_seconds: int = EXIT_MAX_HOLD_SECONDS,
+    ) -> dict[str, Any]:
         filt = self.filters.get(symbol, {"step_size": 0.00000001, "min_qty": 0.0, "min_notional": 5.0})
-        fill = simulate_market_buy(
-            asks,
-            quote,
-            step_size=float(filt.get("step_size", 0.00000001)),
-            min_qty=float(filt.get("min_qty", 0.0)),
-            min_notional=float(filt.get("min_notional", 5.0)),
-        )
+        if setup == "GROK":
+            book = await self.market.book_ticker(symbol)
+            ask = float(book.get("askPrice") or 0)
+            fill = simulate_grok_buy(
+                ask,
+                quote,
+                step_size=float(filt.get("step_size", 0.00000001)),
+                min_qty=float(filt.get("min_qty", 0.0)),
+                min_notional=float(filt.get("min_notional", 5.0)),
+            )
+            snap = self.markets.get(symbol)
+            if snap is not None:
+                snap.book = BookTop(
+                    bid=float(book.get("bidPrice") or 0),
+                    ask=ask,
+                    bid_qty=float(book.get("bidQty") or 0),
+                    ask_qty=float(book.get("askQty") or 0),
+                    ts_ms=_now_ms(),
+                )
+                snap.last_price = ask
+                snap.last_event_ms = _now_ms()
+        else:
+            depth = await self.market.depth(symbol, 100)
+            asks = depth.get("asks") or []
+            if not asks:
+                raise PaperFillError("carnet asks vide, aucun prix inventé")
+            fill = simulate_market_buy(
+                asks,
+                quote,
+                step_size=float(filt.get("step_size", 0.00000001)),
+                min_qty=float(filt.get("min_qty", 0.0)),
+                min_notional=float(filt.get("min_notional", 5.0)),
+            )
         order_id = self._next_paper_id()
         if (not proof) or self.paper:
             self.bot_cash -= fill["quote"] + fill["fee"]
@@ -1004,6 +1403,9 @@ class Engine:
             remaining_qty=fill["qty"],
             proof=proof,
             setup=setup,
+            tp_pct=tp_pct,
+            sl_pct=sl_pct,
+            max_hold_seconds=max_hold_seconds,
         )
         self.positions[symbol] = pos
         trade_id = self.journal.open_trade(
@@ -1045,8 +1447,8 @@ class Engine:
     async def _place_oco(self, pos: Position) -> bool:
         if self.paper:
             filt = self.filters.get(pos.symbol, {"tick_size": 0.00000001})
-            pos.tp_price = round_tick(sortie.tp_price(pos.entry_price), filt["tick_size"])
-            pos.sl_price = round_tick(sortie.sl_price(pos.entry_price), filt["tick_size"])
+            pos.tp_price = round_tick(sortie.tp_price(pos.entry_price, pos.tp_pct), filt["tick_size"])
+            pos.sl_price = round_tick(sortie.sl_price(pos.entry_price, pos.sl_pct), filt["tick_size"])
             pos.oco_list_id = self._next_paper_id()
             self._pulse("sortie", "oco", f"OCO virtuel {pos.symbol}")
             self._persist_positions()
@@ -1142,9 +1544,15 @@ class Engine:
                 await self._market_sell(symbol, "pose du SL échouée, vente immédiate")
                 return
         held_s = (_now_ms() - pos.opened_ms) / 1000.0
-        if held_s >= EXIT_MAX_HOLD_SECONDS:
-            self._pulse("sortie", "market_sell", f"{symbol}: 15 min écoulées, vente au marché")
-            await self._market_sell(symbol, f"{symbol}: 15 min écoulées, vente au marché")
+        max_hold = pos.max_hold_seconds or EXIT_MAX_HOLD_SECONDS
+        if held_s >= max_hold:
+            hold_reason = (
+                f"{symbol}: 24 h écoulées, vente au marché"
+                if max_hold >= GROK_MAX_HOLD_SECONDS
+                else f"{symbol}: 15 min écoulées, vente au marché"
+            )
+            self._pulse("sortie", "market_sell", hold_reason)
+            await self._market_sell(symbol, hold_reason)
             return
         trail = pos.entry_price * (1.0 + 1.5 / 100.0)
         if (not pos.sl_moved) and (last + 1e-12 >= trail or bid + 1e-12 >= trail):
@@ -1155,10 +1563,10 @@ class Engine:
             self._pulse("sortie", "move_sl", f"{symbol}: SL remonté à +0,3 %")
             await self.telegram.send(f"SONFACK SFK — SL remonté à +0,3 % sur {symbol}")
         if last + 1e-12 >= pos.tp_price or bid + 1e-12 >= pos.tp_price:
-            await self._market_sell(symbol, f"{symbol}: TP +2,7 % touché")
+            await self._market_sell(symbol, f"{symbol}: TP +{pos.tp_pct:g} % touché")
             return
         if last <= pos.sl_price + 1e-12 or bid <= pos.sl_price + 1e-12:
-            reason = "SL suivi +0,3 %" if pos.sl_moved else "SL -1,5 %"
+            reason = "SL suivi +0,3 %" if pos.sl_moved else f"SL -{pos.sl_pct:g} %"
             await self._market_sell(symbol, f"{symbol}: {reason}")
 
     async def _market_sell(self, symbol: str, reason: str) -> None:
@@ -1217,18 +1625,28 @@ class Engine:
         if not pos:
             return
         try:
-            depth = await self.market.depth(symbol, 100)
-            bids = depth.get("bids") or []
-            if not bids:
-                raise PaperFillError("carnet bids vide, aucun prix inventé")
             filt = self.filters.get(symbol, {"step_size": 0.00000001, "min_qty": 0.0, "min_notional": 5.0})
-            fill = simulate_market_sell(
-                bids,
-                pos.remaining_qty,
-                step_size=float(filt.get("step_size", 0.00000001)),
-                min_qty=float(filt.get("min_qty", 0.0)),
-                min_notional=float(filt.get("min_notional", 5.0)),
-            )
+            if pos.setup == "GROK":
+                book = await self.market.book_ticker(symbol)
+                bid = float(book.get("bidPrice") or 0)
+                fill = simulate_grok_sell(
+                    bid,
+                    pos.remaining_qty,
+                    step_size=float(filt.get("step_size", 0.00000001)),
+                    min_qty=float(filt.get("min_qty", 0.0)),
+                )
+            else:
+                depth = await self.market.depth(symbol, 100)
+                bids = depth.get("bids") or []
+                if not bids:
+                    raise PaperFillError("carnet bids vide, aucun prix inventé")
+                fill = simulate_market_sell(
+                    bids,
+                    pos.remaining_qty,
+                    step_size=float(filt.get("step_size", 0.00000001)),
+                    min_qty=float(filt.get("min_qty", 0.0)),
+                    min_notional=float(filt.get("min_notional", 5.0)),
+                )
             sold_qty = float(getattr(pos, "_paper_sold_qty", 0.0)) + fill["qty"]
             sold_quote = float(getattr(pos, "_paper_sold_quote", 0.0)) + fill["quote"]
             pos._paper_sold_qty = sold_qty
@@ -1426,6 +1844,9 @@ class Engine:
                 "sl_moved": pos.sl_moved,
                 "oco_list_id": pos.oco_list_id,
                 "setup": pos.setup,
+                "tp_pct": pos.tp_pct,
+                "sl_pct": pos.sl_pct,
+                "max_hold_seconds": pos.max_hold_seconds,
             }
         self.journal.set_kv("positions", payload)
 

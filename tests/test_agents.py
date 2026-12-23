@@ -84,13 +84,16 @@ def test_fibonacci_says_entree_only_on_pullback_entry():
     assert "ENTRÉE" in verdict.reason
 
 
-def test_setups_a_and_b_are_gone():
+def test_setups_a_and_b_are_gone(monkeypatch):
     import sonfack_sfk.config as config
 
     assert not hasattr(config, "SNIPER_SETUP_A_ENABLED")
     assert not hasattr(config, "SNIPER_SETUP_B_ENABLED")
     assert not hasattr(config, "SNIPER_SETUP_C_ENABLED")
+    monkeypatch.setenv("STRATEGY_MODE", "V3")
     assert config.strategy_label() == "Stratégie unique : repli Fibonacci V3"
+    monkeypatch.delenv("STRATEGY_MODE", raising=False)
+    assert config.strategy_mode() == "GROK"
     assert not hasattr(config, "FIB_ZONE")
     assert not hasattr(config, "fib_zone")
     assert config.zone_label() == "ZONE : 38,2 % – 61,8 %"

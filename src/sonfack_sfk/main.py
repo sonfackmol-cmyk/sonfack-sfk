@@ -55,6 +55,17 @@ def _authed(request: Request) -> bool:
     return _valid_session(request.cookies.get(SESSION_COOKIE))
 
 
+def _grok_authed(request: Request) -> bool:
+    """Session dashboard, ou en-tête X-SFK-Key égal au mot de passe."""
+    expected = _password()
+    if not expected:
+        return False
+    header = request.headers.get("x-sfk-key", "")
+    if header and len(header) == len(expected) and hmac.compare_digest(header, expected):
+        return True
+    return _valid_session(request.cookies.get(SESSION_COOKIE))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global engine
@@ -71,10 +82,13 @@ async def lifespan(app: FastAPI):
             if engine:
                 engine.last_error = str(exc)
 
-    boot_task = asyncio.create_task(_boot())
+    boot_task = None
+    if os.environ.get("SFK_SKIP_ENGINE") != "1":
+        boot_task = asyncio.create_task(_boot())
     keep_task = asyncio.create_task(_keep_alive())
     yield
-    boot_task.cancel()
+    if boot_task is not None:
+        boot_task.cancel()
     keep_task.cancel()
     if engine:
         await engine.stop_engine()
@@ -207,6 +221,59 @@ async def api_resume(request: Request):
     engine.journal.set_kv("manual_stop", False)
     await engine.resume_buying()
     return {"ok": True, "buys_halted": engine.buys_halted}
+
+
+@app.get("/api/grok/market")
+async def api_grok_market(request: Request):
+    if not _grok_authed(request):
+        return JSONResponse({"ok": False, "error": "auth"}, status_code=401)
+    assert engine is not None
+    return engine.grok_market()
+
+
+@app.post("/api/grok/buy")
+async def api_grok_buy(request: Request):
+    if not _grok_authed(request):
+        return JSONResponse({"ok": False, "error": "auth"}, status_code=401)
+    assert engine is not None
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "JSON invalide"}, status_code=400)
+    result = await engine.grok_buy(
+        str(payload.get("symbol") or ""),
+        payload.get("usdt"),
+        payload.get("tp_pct"),
+        payload.get("sl_pct"),
+        str(payload.get("reason") or ""),
+    )
+    return JSONResponse(result, status_code=200 if result.get("ok") else 409)
+
+
+@app.post("/api/grok/sell")
+async def api_grok_sell(request: Request):
+    if not _grok_authed(request):
+        return JSONResponse({"ok": False, "error": "auth"}, status_code=401)
+    assert engine is not None
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "JSON invalide"}, status_code=400)
+    result = await engine.grok_sell(str(payload.get("symbol") or ""), str(payload.get("reason") or ""))
+    return JSONResponse(result, status_code=200 if result.get("ok") else 409)
+
+
+@app.post("/api/grok/note")
+async def api_grok_note(request: Request):
+    if not _grok_authed(request):
+        return JSONResponse({"ok": False, "error": "auth"}, status_code=401)
+    assert engine is not None
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "JSON invalide"}, status_code=400)
+    result = engine.grok_note(str(payload.get("text") or ""))
+    return JSONResponse(result, status_code=200 if result.get("ok") else 409)
 
 
 @app.post("/api/proof-trade")

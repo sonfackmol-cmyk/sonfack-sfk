@@ -93,6 +93,12 @@ EXIT_SL_PCT = 1.5
 EXIT_TRAIL_TRIGGER_PCT = 1.5
 EXIT_TRAIL_SL_PCT = 0.3
 EXIT_MAX_HOLD_SECONDS = 15 * 60
+GROK_MAX_HOLD_SECONDS = 24 * 60 * 60
+GROK_SLIPPAGE = 0.0005  # 0,05 %
+GROK_MAX_USDT = 20.0
+GROK_TP_PCT = 3.0
+GROK_SL_PCT = 1.5
+BTC_CONTEXT_SYMBOL = "BTCUSDT"
 
 RISK_CONSECUTIVE_LOSSES = 2
 RISK_CONSECUTIVE_PAUSE_SECONDS = 15 * 60
@@ -202,8 +208,23 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL", "").strip()
 
 
+def strategy_mode() -> str:
+    """V3 = entrées Fibonacci automatiques. GROK = décisions discrétionnaires via l'API.
+
+    Défaut : GROK. L'exécution reste PAPER. Le réel reste verrouillé.
+    """
+    raw = os.environ.get("STRATEGY_MODE", "GROK").strip().upper()
+    if raw in ("", "GROK"):
+        return "GROK"
+    if raw == "V3":
+        return "V3"
+    raise LiveTradingLockedError("STRATEGY_MODE doit être V3 ou GROK.")
+
+
 def strategy_label() -> str:
-    """Libellé dashboard de la stratégie unique."""
+    """Libellé dashboard du mode actif."""
+    if strategy_mode() == "GROK":
+        return "Mode GROK : décisions discrétionnaires, exécution papier"
     return "Stratégie unique : repli Fibonacci V3"
 
 

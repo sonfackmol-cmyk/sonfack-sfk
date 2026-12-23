@@ -9,6 +9,8 @@ services:
     envVars:
       - key: EXECUTION_MODE
         value: PAPER
+      - key: STRATEGY_MODE
+        value: GROK
       - key: TRADING_MODE
         value: DEMO
       - key: DATABASE_URL

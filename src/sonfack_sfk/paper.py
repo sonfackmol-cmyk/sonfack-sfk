@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from sonfack_sfk.binance.rest import round_step
-from sonfack_sfk.config import FEE_RATE
+from sonfack_sfk.config import FEE_RATE, GROK_SLIPPAGE
 
 
 class PaperFillError(RuntimeError):
@@ -130,3 +130,46 @@ def simulate_market_sell(
         "fee": fee,
         "partial": filled + 1e-12 < qty,
     }
+
+
+def simulate_grok_buy(
+    ask: float,
+    quote_budget: float,
+    *,
+    step_size: float,
+    min_qty: float,
+    min_notional: float,
+    slippage: float = GROK_SLIPPAGE,
+) -> dict[str, float]:
+    """Achat papier au ask réel, glissement 0,05 %, frais 0,1 %."""
+    if ask <= 0:
+        raise PaperFillError("ask réel absent, aucun prix inventé")
+    price = ask * (1.0 + slippage)
+    qty = round_step(quote_budget / price, step_size)
+    if qty <= 0 or qty + 1e-12 < min_qty:
+        raise PaperFillError("quantité sous le lot minimum")
+    spent = qty * price
+    if spent + 1e-12 < min_notional:
+        raise PaperFillError(f"notionnel {spent:.4f} < minimum {min_notional}")
+    fee = spent * FEE_RATE
+    return {"qty": qty, "quote": spent, "price": price, "fee": fee, "ask": ask}
+
+
+def simulate_grok_sell(
+    bid: float,
+    qty_wanted: float,
+    *,
+    step_size: float,
+    min_qty: float,
+    slippage: float = GROK_SLIPPAGE,
+) -> dict[str, float]:
+    """Vente papier au bid réel, glissement 0,05 %, frais 0,1 %."""
+    if bid <= 0:
+        raise PaperFillError("bid réel absent, aucun prix inventé")
+    qty = round_step(qty_wanted, step_size)
+    if qty <= 0 or qty + 1e-12 < min_qty:
+        raise PaperFillError("quantité de vente sous le lot minimum")
+    price = bid * (1.0 - slippage)
+    proceeds = qty * price
+    fee = proceeds * FEE_RATE
+    return {"qty": qty, "quote": proceeds, "price": price, "fee": fee, "bid": bid, "partial": False}

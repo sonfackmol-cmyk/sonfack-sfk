@@ -540,13 +540,27 @@ function renderTables(s) {
   if (modeLine && s.execution_mode === "PAPER") {
     modeLine.textContent = "MODE DÉMO VIRTUEL – 100 USDT · capital bot 100 USDT · données Binance réelles · achat seul";
   }
+  const strategyModeLine = document.getElementById("strategyModeLine");
+  if (strategyModeLine) {
+    strategyModeLine.textContent = "MODE " + (s.strategy_mode || "GROK");
+  }
   const setupLine = document.getElementById("setupLine");
   if (setupLine) {
-    setupLine.textContent = s.setup_actif || "Stratégie unique : repli Fibonacci V3";
+    setupLine.textContent = s.setup_actif || (s.strategy_mode === "V3" ? "Stratégie unique : repli Fibonacci V3" : "Mode GROK : décisions discrétionnaires, exécution papier");
+  }
+  const grokList = document.getElementById("grokList");
+  if (grokList) {
+    grokList.innerHTML = (s.grok_decisions || []).slice(0, 20).map(d => {
+      const when = d.ts_ms ? new Date(d.ts_ms).toLocaleTimeString("fr-FR") : "—";
+      const verdict = d.ok ? "OK" : "REFUS";
+      return `<li>${when} · ${d.action || "—"} · ${d.symbol || "—"} · ${verdict} · ${d.reason || "—"}</li>`;
+    }).join("") || "<li>Aucune décision GROK</li>";
   }
   const zoneLine = document.getElementById("zoneLine");
   if (zoneLine) {
-    zoneLine.textContent = s.zone || "ZONE : 38,2 % – 61,8 %";
+    const grok = (s.strategy_mode || "GROK") !== "V3";
+    zoneLine.hidden = grok;
+    zoneLine.textContent = grok ? "" : (s.zone || "ZONE : 38,2 % – 61,8 %");
   }
   document.getElementById("resumeBtn").hidden = !s.buys_halted;
 

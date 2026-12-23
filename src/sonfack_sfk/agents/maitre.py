@@ -119,3 +119,45 @@ def evaluate(
         value="20",
         threshold="20",
     )
+
+
+def evaluate_grok(
+    symbol: str,
+    *,
+    risque: AgentVerdict,
+    bot_cash_usdt: float,
+    stake_usdt: float,
+    already_in_position: bool,
+    pending_buy: bool,
+    data_age_seconds: float,
+    buys_halted: bool,
+) -> AgentVerdict:
+    """Seul le maître achète. En mode GROK, l'ordre vient de l'API, pas de V3."""
+    if buys_halted:
+        return _no("STOP actif : plus d'achat", "STOP")
+    if data_age_seconds > DATA_MAX_AGE_SECONDS:
+        return _no(
+            f"{symbol}: donnée trop ancienne ({data_age_seconds:.2f} s)",
+            "donnée de plus de 3 s",
+            f"{data_age_seconds:.2f}",
+            "3",
+        )
+    if already_in_position or pending_buy:
+        return _no(f"{symbol}: position ou ordre déjà en cours", "doublon")
+    if not risque.yes:
+        return _no(f"{symbol}: risque NON — {risque.reason}", risque.rule or "risque", risque.value, risque.threshold)
+    if bot_cash_usdt + 1e-12 < stake_usdt:
+        return _no(
+            f"capital bot insuffisant ({bot_cash_usdt:.2f} < {stake_usdt:.2f})",
+            "capital bot",
+            f"{bot_cash_usdt:.2f}",
+            f"{stake_usdt:.2f}",
+        )
+    return AgentVerdict(
+        AGENT_NAME,
+        True,
+        f"{symbol}: achat GROK {stake_usdt:.2f} USDT au marché papier",
+        rule="achat GROK",
+        value=f"{stake_usdt:.2f}",
+        threshold="20",
+    )
